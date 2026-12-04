@@ -15,8 +15,10 @@
 ## 2. Hard Guardrails
 
 - **Research & Doc Finalizer Rules**:
-  - **Researcher → ATDD Author Signature Manifest**: Run `aider_bridge.py scope --json` synchronously *first* (do not read files in parallel while `scope` runs; never use `rg`, which is not on `PATH`). Researcher subagents MUST emit a compact **Signature Manifest** (`--files`, `--read-files`, exact symbol/function signatures, and explicit schema/catalog scope) so the ATDD Author (or DeepSeek `--mode detailed`) does not re-read the codebase.
-  - **Mandatory DeepSeek Delegation in Docs/Release Finalizers**: Docs/Release Finalizer subagents MUST dispatch repetitive doc, board, parity, and version-bump edits via `aider_bridge.py dispatch --mode detailed` (with `--test-cmd` / `--lint-cmd`) instead of performing manual Gemini `edit_file` loops.
+  - **Researcher → ATDD Author Signature Manifest**: Run `aider_bridge.py scope --json` synchronously *first* (do not read files in parallel while `scope` runs; never use `rg`, which is not on `PATH`). Researcher subagents MUST write a structured `<scratch>/<milestone>_manifest.md` (file paths, exact line ranges, function/class signatures, and schema/catalog scope) and hand off the *file path* — never truncated inline prose — to `ATDD Author` (or DeepSeek `--mode medium`) to eliminate duplicate-path `read_file` loops.
+  - **Mandatory DeepSeek Delegation in Docs/Release Finalizers**: Docs/Release Finalizer subagents MUST NOT use LLM search/replace (`edit_file` or Aider) on large `TASK_BOARD.md` files; apply deterministic Python/portal scripts for board and index updates, and limit DeepSeek `aider_bridge.py dispatch --mode medium` (≤3 files) to `README.md`/release copy plus parity and version bumps (with `--test-cmd` / `--lint-cmd`).
+  - **Subagent Turn Cap & Per-Repo Splitting**: Cap any single subagent at ≤25 turns; split multi-repo or multi-milestone board/doc updates into stateless per-repo batches to prevent quadratic Gemini cache-read growth.
+  - **`flash_lite` Guardrails**: Restrict `flash_lite` to single-command mechanical tasks (`merge-worktree`, `pytest` verification) with an explicit `--cwd` pre-check; use `flash` for multi-step DeepSeek engineering or multi-repo work.
 - **No Read-Only `--plan-align` Audits**: Never invoke `aider_bridge.py --plan-align` for read-only repo audits (use Antigravity `research` `flash` subagents or `aider_bridge.py scope`). Use `--plan-align` only when true architectural ambiguity exists.
 - **Preserve Deterministic Hashing & Zero-Mock Data**: Keep canonical SHA-256 hashing (`canonical_hash`, `toolset_canonical_hash`) deterministic; never fabricate passport data or commit `.env` secrets.
 
@@ -31,16 +33,16 @@ set -a && source /Users/ivan/Project/3t.tools.intellij/verityredteam/.env && set
 ```
 
 - **Delegation Modes (`--mode`)**:
-  - `--mode detailed`: Short, surgical edits (1–3 known files, Docs/Release Finalizer doc, board, parity, and version-bump updates, or tasks backed by a Researcher Signature Manifest). Requires explicit `--files`; pair with `--test-cmd` / `--lint-cmd`.
-  - `--mode medium`: Standard feature/bugfix tasks (lightweight scope if `--files` omitted).
-  - `--mode max-delegate`: Multi-file features/refactors where DeepSeek owns scoping, architecture, and verification (omit `--files` to auto-scope).
+  - `--mode detailed`: Short, surgical edits (1–3 known files, release copy, parity, and version-bump updates, or tasks backed by a Researcher Signature Manifest). Requires explicit `--files`; pair with `--test-cmd` / `--lint-cmd`.
+  - `--mode medium`: **Default whenever Researcher has identified target files** — pass them as explicit `--files`; automatically enables `--no-questions` when `--test-cmd` is set.
+  - `--mode max-delegate`: **Only** for unresearched/greenfield tasks (omit `--files` to auto-scope).
   - `--mode research`: Read-only analysis or web/codebase search.
 
 1. **Commit Test Contracts First**: Commit failing unit/invariant tests before `--worktree` so `--read-files` passes preflight (avoids exit `14`).
 2. **Pass 1 — Dispatch in Isolated Worktree**:
    ```bash
    python3 ~/.gemini/config/skills/aider-deepseek/scripts/aider_bridge.py dispatch \
-     --task-id "<task_id>" --worktree --no-auto-merge --mode detailed \
+     --task-id "<task_id>" --worktree --no-auto-merge --mode medium \
      --files <explicit_editable_files> \
      --read-files <locked_tests_or_specs> \
      --message-file <contract_file> \
