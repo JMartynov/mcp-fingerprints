@@ -13,13 +13,17 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
   actions: write
+  id-token: write
 
 jobs:
   sync-mcp-passports:
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.commit_push.outputs.release_created }}
+      new_version: ${{ steps.commit_push.outputs.new_version }}
+      passports_count: ${{ steps.commit_push.outputs.passports_count }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -79,7 +83,9 @@ jobs:
         id: commit_push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.REPO_DISPATCH_PAT || github.token }}
         run: |
+          CURRENT_VERSION=$(grep -E '^version\s*=' pyproject.toml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
@@ -91,57 +97,127 @@ jobs:
           
           if ! git diff --staged --quiet || [ "${{ inputs.force_release }}" = "true" ]; then
             if [ -n "$FINGERPRINT_CHANGES" ] || [ "${{ inputs.force_release }}" = "true" ]; then
-              # Bump version
               NEW_VERSION=$(python scripts/bump_version.py --dry-run)
               python scripts/bump_version.py --apply
               PYTHONPATH=src:. python scripts/generate_web_catalog.py
               python scripts/generate_sync_updates.py --old previous_passports.json.gz --new passports.json.gz --version "${NEW_VERSION}"
               git add pyproject.toml uv.lock src/mcp_fingerprints/__init__.py web/sw.js web/updates/
-              git commit -m "chore(release): bump version to v${NEW_VERSION} and sync MCP fingerprints"
-              git tag "v${NEW_VERSION}"
+              TARGET_VERSION="${NEW_VERSION}"
+              COMMIT_SUBJECT="chore(release): bump version to v${NEW_VERSION} and sync MCP fingerprints"
+              RELEASE_CREATED=true
               echo "release_created=true" >> "$GITHUB_OUTPUT"
               echo "new_version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
             else
-              git commit -m "chore(fingerprints): automated daily sync of MCP passports and snapshot [skip ci]"
+              TARGET_VERSION="${CURRENT_VERSION}"
+              COMMIT_SUBJECT="chore(fingerprints): automated daily sync of MCP passports and snapshot [skip ci]"
+              RELEASE_CREATED=false
               echo "release_created=false" >> "$GITHUB_OUTPUT"
             fi
             
+            PASSPORTS_COUNT=$(find data/fingerprints -name '*.json' ! -name 'index.json' ! -name 'sync_state.json' | wc -l | tr -d ' ')
+            SNAPSHOT_SHA256=$(sha256sum passports.json.gz | awk '{print $1}')
+            echo "passports_count=${PASSPORTS_COUNT}" >> "$GITHUB_OUTPUT"
+
+            TRAILERS=$(printf 'Package-PURL: pkg:pypi/mcp-fingerprints@%s\nUpstream-Sources: mcp-registry, npm, pypi, github, docker' "${TARGET_VERSION}")
+            git checkout -B automation/daily-sync
+            git commit -m "${COMMIT_SUBJECT}" -m "${TRAILERS}"
+
             pushed=false
             for i in 1 2 3 4 5; do
-              if git push origin main; then
+              if git push --force-with-lease origin automation/daily-sync || git push -f origin automation/daily-sync; then
                 pushed=true
                 break
               fi
               echo "Push attempt $i failed. Retrying in $((i * 5))s..."
               sleep $((i * 5))
-              git pull --rebase --autostash origin main || true
             done
             if [ "$pushed" = false ]; then
-              echo "Failed to push after multiple attempts"
+              echo "Failed to push automation/daily-sync after multiple attempts"
+              exit 1
+            fi
+
+            PR_BODY_FILE=$(mktemp)
+            {
+              echo "## Automated Daily Sync"
+              echo ""
+              echo "- **Version:** ${TARGET_VERSION}"
+              echo "- **Passports Count:** ${PASSPORTS_COUNT}"
+              echo "- **Snapshot SHA-256:** ${SNAPSHOT_SHA256}"
+              echo "- **Upstream-Sources:** mcp-registry, npm, pypi, github, docker"
+              echo "- **Package-PURL:** pkg:pypi/mcp-fingerprints@${TARGET_VERSION}"
+            } > "$PR_BODY_FILE"
+
+            PR_URL=$(gh pr list --head automation/daily-sync --base main --state open --json url --jq '.[0].url // ""' 2>/dev/null || true)
+            if [ -z "$PR_URL" ]; then
+              PR_URL=$(gh pr create --base main --head automation/daily-sync --title "${COMMIT_SUBJECT}" --body-file "$PR_BODY_FILE")
+            else
+              gh pr edit "$PR_URL" --title "${COMMIT_SUBJECT}" --body-file "$PR_BODY_FILE"
+            fi
+            rm -f "$PR_BODY_FILE"
+
+            gh pr checks "$PR_URL" --watch --interval 10 || true
+            gh pr merge --auto --squash "$PR_URL" || gh pr merge --squash "$PR_URL"
+
+            MERGED=false
+            for i in $(seq 1 30); do
+              STATE=$(gh pr view "$PR_URL" --json state --jq .state)
+              if [ "$STATE" = "MERGED" ]; then
+                MERGED=true
+                break
+              fi
+              sleep 10
+            done
+            if [ "$MERGED" != "true" ]; then
+              echo "PR ${PR_URL} was not merged in time"
               exit 1
             fi
             
-            if [ -n "$FINGERPRINT_CHANGES" ] || [ "${{ inputs.force_release }}" = "true" ]; then
-              git tag -f "v${NEW_VERSION}"
+            if [ "${RELEASE_CREATED}" = "true" ]; then
+              git fetch origin main && git checkout -B main origin/main
+              git tag -d "v${NEW_VERSION}" 2>/dev/null || true
+              git tag "v${NEW_VERSION}"
               git push origin "refs/tags/v${NEW_VERSION}" --force
-              gh release create "v${NEW_VERSION}" passports.json.gz --title "v${NEW_VERSION}: Automated Fingerprint Sync Release" --generate-notes || true
-              gh workflow run release.yml --ref "v${NEW_VERSION}" || true
+
+              sha256sum passports.json.gz > SHA256SUMS.txt
+              if command -v cosign >/dev/null 2>&1; then
+                cosign sign-blob --yes --bundle passports.json.gz.sigstore.json passports.json.gz || true
+              fi
+
+              ASSETS="passports.json.gz SHA256SUMS.txt"
+              if [ -f passports.json.gz.sigstore.json ]; then
+                ASSETS="${ASSETS} passports.json.gz.sigstore.json"
+              fi
+              gh release create "v${NEW_VERSION}" ${ASSETS} --title "v${NEW_VERSION}: Automated Fingerprint Sync Release" --generate-notes || true
             fi
           else
             echo "release_created=false" >> "$GITHUB_OUTPUT"
+            echo "passports_count=0" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Trigger Downstream Repo Syncs
-        if: steps.commit_push.outputs.release_created == 'true'
+  # Dispatches PyPI release via release.yml (pypa/gh-action-pypi-publish)
+  pypi-release:
+    needs: sync-mcp-passports
+    if: needs.sync-mcp-passports.outputs.release_created == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      ref: "v${{ needs.sync-mcp-passports.outputs.new_version }}"
+    secrets: inherit
+
+  dispatch-downstream:
+    runs-on: ubuntu-latest
+    needs: [sync-mcp-passports, pypi-release]
+    if: needs.sync-mcp-passports.outputs.release_created == 'true'
+    steps:
+      - name: Dispatch upstream_fingerprints_updated to downstream repos
         env:
           TRIGGER_TOKEN: ${{ secrets.REPO_DISPATCH_PAT }}
-          NEW_VERSION: ${{ steps.commit_push.outputs.new_version }}
+          NEW_VERSION: ${{ needs.sync-mcp-passports.outputs.new_version }}
+          PASSPORTS_COUNT: ${{ needs.sync-mcp-passports.outputs.passports_count }}
         run: |
           if [ -z "${TRIGGER_TOKEN}" ]; then
-            echo "::warning::REPO_DISPATCH_PAT secret is not configured; skipping downstream repository_dispatch (GITHUB_TOKEN cannot dispatch cross-repo)."
+            echo "::warning::REPO_DISPATCH_PAT secret is not configured; skipping downstream repository_dispatch."
             exit 0
           fi
-          PASSPORTS_COUNT=$(find data/fingerprints -name '*.json' ! -name 'index.json' ! -name 'sync_state.json' | wc -l | tr -d ' ')
           PAYLOAD=$(printf '{"event_type":"upstream_fingerprints_updated","client_payload":{"upstream_version":"%s","passports_count":%s}}' "${NEW_VERSION}" "${PASSPORTS_COUNT}")
           echo "Dispatch payload: ${PAYLOAD}"
           for TARGET_REPO in JMartynov/mcp-vulnerabilities JMartynov/verityredteam-free JMartynov/verityredteam; do
@@ -152,15 +228,6 @@ jobs:
               "https://api.github.com/repos/${TARGET_REPO}/dispatches" \
               -d "${PAYLOAD}"
           done
-
-  pypi-release:
-    runs-on: ubuntu-latest
-    needs: sync-mcp-passports
-    if: needs.sync-mcp-passports.outputs.release_created == 'true'
-    steps:
-      - name: Verify PyPI release dispatch
-        run: |
-          echo "Automated PyPI release dispatched to release.yml via pypa/gh-action-pypi-publish"
 
   deploy-pages:
     runs-on: ubuntu-latest

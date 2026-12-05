@@ -5,6 +5,11 @@ on:
     types: [published]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to build and release"
+        required: false
+        type: string
 
 permissions:
   id-token: write
@@ -17,6 +22,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -63,3 +70,58 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
+
+  notify-downstream:
+    name: Notify downstream repositories
+    needs: publish
+    if: success() && github.event_name != 'workflow_call'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Upload release provenance assets
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f passports.json.gz ]; then
+            sha256sum passports.json.gz > SHA256SUMS.txt
+            ASSETS="SHA256SUMS.txt"
+            if command -v cosign >/dev/null 2>&1; then
+              cosign sign-blob --yes --bundle passports.json.gz.sigstore.json passports.json.gz || true
+            fi
+            if [ -f passports.json.gz.sigstore.json ]; then
+              ASSETS="${ASSETS} passports.json.gz.sigstore.json"
+            fi
+            gh release upload "${{ github.event.release.tag_name }}" ${ASSETS} --clobber || true
+          fi
+
+      - name: Dispatch upstream_fingerprints_updated
+        env:
+          TRIGGER_TOKEN: ${{ secrets.REPO_DISPATCH_PAT }}
+        run: |
+          if [ -z "${TRIGGER_TOKEN}" ]; then
+            echo "::warning::REPO_DISPATCH_PAT secret is not configured; skipping downstream repository_dispatch."
+            exit 0
+          fi
+          UPSTREAM_VERSION=$(grep -E '^version\s*=' pyproject.toml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "${UPSTREAM_VERSION}" ]; then
+            UPSTREAM_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          PASSPORTS_COUNT=$(find data/fingerprints -name '*.json' ! -name 'index.json' ! -name 'sync_state.json' | wc -l | tr -d ' ')
+          PAYLOAD=$(printf '{"event_type":"upstream_fingerprints_updated","client_payload":{"upstream_version":"%s","passports_count":%s}}' "${UPSTREAM_VERSION}" "${PASSPORTS_COUNT}")
+          echo "Dispatch payload: ${PAYLOAD}"
+          for TARGET_REPO in JMartynov/mcp-vulnerabilities JMartynov/verityredteam-free JMartynov/verityredteam; do
+            echo "Dispatching upstream_fingerprints_updated to ${TARGET_REPO}..."
+            curl -fsSL -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${TRIGGER_TOKEN}" \
+              "https://api.github.com/repos/${TARGET_REPO}/dispatches" \
+              -d "${PAYLOAD}"
+          done
