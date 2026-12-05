@@ -2,10 +2,67 @@
 
 from __future__ import annotations
 
+import re as _re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 TransportType = Literal["stdio", "sse", "streamable-http", "websocket"]
+
+SIGSTORE_PROVENANCE_KEYS = (
+    "rekor_log_index",
+    "rekor_log_id",
+    "integrated_time",
+    "certificate_san",
+    "certificate_issuer",
+    "bundle_sha256",
+)
+
+
+def normalize_purl(purl: str) -> str:
+    """Normalize a package URL (purl) deterministically and idempotently."""
+    if not isinstance(purl, str):
+        return purl
+    p = purl.strip()
+    if not p.lower().startswith("pkg:"):
+        return p
+    rest = p[4:]
+    if "/" not in rest:
+        return "pkg:" + rest.lower() if rest else p
+    ptype, remainder = rest.split("/", 1)
+    ptype = ptype.lower()
+
+    subpath = ""
+    if "#" in remainder:
+        remainder, subpath = remainder.split("#", 1)
+        subpath = "#" + subpath
+
+    qualifiers = ""
+    if "?" in remainder:
+        remainder, qualifiers = remainder.split("?", 1)
+        qualifiers = "?" + qualifiers
+
+    if remainder.startswith("@"):
+        idx = remainder.find("@", 1)
+    else:
+        idx = remainder.find("@")
+    if idx != -1:
+        path = remainder[:idx]
+        version = remainder[idx:]
+    else:
+        path = remainder
+        version = ""
+
+    if ptype == "npm":
+        path = path.replace("%40", "@").replace("%2F", "/").replace("%2f", "/")
+        path = path.lower()
+    elif ptype == "pypi":
+        path = path.replace("%40", "@").replace("%2F", "/").replace("%2f", "/")
+        path = path.lower()
+        path = _re.sub(r"[-_.]+", "-", path)
+    else:
+        path = _re.sub(r"/{2,}", "/", path).strip("/")
+
+    return f"pkg:{ptype}/{path}{version}{qualifiers}{subpath}"
 
 
 @dataclass(frozen=True)
@@ -256,6 +313,8 @@ class VersionFingerprint:
     auth_type: Literal["none", "bearer", "api-key", "oauth2"] = "none"
     headers_schema: dict[str, str] = field(default_factory=dict)
     required_env_vars: tuple[str, ...] = ()
+    commit_sha: str | None = None
+    sigstore: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -270,6 +329,8 @@ class VersionFingerprint:
             "auth_type": self.auth_type,
             "headers_schema": self.headers_schema,
             "required_env_vars": list(self.required_env_vars),
+            "commit_sha": self.commit_sha,
+            "sigstore": self.sigstore,
             "tool_signatures": [t.to_dict() for t in self.tool_signatures],
             "prompt_signatures": [p.to_dict() for p in self.prompt_signatures],
             "resource_signatures": [r.to_dict() for r in self.resource_signatures],
@@ -282,6 +343,10 @@ class VersionFingerprint:
             env_vars = tuple(str(e) for e in raw_env)
         else:
             env_vars = ()
+        raw_commit = data.get("commit_sha")
+        commit_sha = str(raw_commit) if raw_commit is not None else None
+        raw_sigstore = data.get("sigstore")
+        sigstore = dict(raw_sigstore) if isinstance(raw_sigstore, dict) else None
         return cls(
             version=data["version"],
             toolset_canonical_hash=data["toolset_canonical_hash"],
@@ -294,6 +359,8 @@ class VersionFingerprint:
             auth_type=data.get("auth_type", "none"),
             headers_schema=data.get("headers_schema", {}),
             required_env_vars=env_vars,
+            commit_sha=commit_sha,
+            sigstore=sigstore,
             tool_signatures=tuple(
                 ToolContractSignature.from_dict(t) for t in data.get("tool_signatures", ())
             ),
@@ -331,6 +398,12 @@ class ServerPackageSpec:
     remote_endpoint: str | None = None
     auth_type: Literal["none", "bearer", "api-key", "oauth2"] = "none"
     headers_schema: dict[str, str] = field(default_factory=dict)
+    commit_sha: str | None = None
+    sigstore: dict[str, Any] | None = None
+
+    @property
+    def normalized_purl(self) -> str:
+        return normalize_purl(self.purl)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -353,10 +426,16 @@ class ServerPackageSpec:
             "remote_endpoint": self.remote_endpoint,
             "auth_type": self.auth_type,
             "headers_schema": self.headers_schema,
+            "commit_sha": self.commit_sha,
+            "sigstore": self.sigstore,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ServerPackageSpec:
+        raw_commit = data.get("commit_sha")
+        commit_sha = str(raw_commit) if raw_commit is not None else None
+        raw_sigstore = data.get("sigstore")
+        sigstore = dict(raw_sigstore) if isinstance(raw_sigstore, dict) else None
         return cls(
             package_name=data["package_name"],
             purl=data["purl"],
@@ -376,7 +455,12 @@ class ServerPackageSpec:
             remote_endpoint=data.get("remote_endpoint"),
             auth_type=data.get("auth_type", "none"),
             headers_schema=data.get("headers_schema", {}),
+            commit_sha=commit_sha,
+            sigstore=sigstore,
         )
+
+
+VersionEntry = VersionFingerprint
 
 
 @dataclass

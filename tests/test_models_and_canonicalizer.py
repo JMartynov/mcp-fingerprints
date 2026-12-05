@@ -5,17 +5,23 @@ Verifies VC-33.1, VC-33.2, VC-33.3, and VC-33.4.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import get_args
+
+import pytest
 
 from mcp_fingerprints.canonicalizer import (
     extract_tool_signature,
 )
+from mcp_fingerprints.data_loader import load_passports
 from mcp_fingerprints.models import (
     ParameterMetadata,
     ServerPackageSpec,
     ToolContractSignature,
     TransportType,
+    VersionEntry,
     VersionFingerprint,
+    normalize_purl,
 )
 
 
@@ -207,3 +213,128 @@ def test_canonical_hash_preserves_determinism() -> None:
 
     sig2 = extract_tool_signature(tool_enriched)
     assert sig1.canonical_hash == sig2.canonical_hash
+
+
+def test_version_fingerprint_provenance_roundtrip() -> None:
+    """VC-33.5: VersionFingerprint round-trips commit_sha and sigstore provenance."""
+    sigstore = {
+        "rekor_log_index": 42,
+        "rekor_log_id": "abc123",
+        "integrated_time": "2025-01-01T00:00:00Z",
+        "certificate_san": "releases.example.com",
+        "certificate_issuer": "OIDC",
+        "bundle_sha256": "sha256:" + "b" * 64,
+    }
+    fp = VersionFingerprint(
+        version="1.2.3",
+        toolset_canonical_hash="sha256:" + "a" * 64,
+        commit_sha="deadbeef" * 5,
+        sigstore=sigstore,
+    )
+    d = fp.to_dict()
+    assert d["commit_sha"] == fp.commit_sha
+    assert d["sigstore"] == sigstore
+
+    restored = VersionFingerprint.from_dict(d)
+    assert restored.commit_sha == fp.commit_sha
+    assert restored.sigstore == sigstore
+
+    assert VersionEntry is VersionFingerprint
+    alias_restored = VersionEntry.from_dict(d)
+    assert alias_restored.sigstore == sigstore
+
+
+def test_version_fingerprint_backward_compatible_without_provenance() -> None:
+    """VC-33.5: Legacy dicts lacking provenance default to None."""
+    d = {
+        "version": "1.0.0",
+        "toolset_canonical_hash": "sha256:" + "0" * 64,
+    }
+    fp = VersionFingerprint.from_dict(d)
+    assert fp.commit_sha is None
+    assert fp.sigstore is None
+    out = fp.to_dict()
+    assert out["commit_sha"] is None
+    assert out["sigstore"] is None
+
+
+def test_server_package_spec_provenance_roundtrip() -> None:
+    """VC-33.5: ServerPackageSpec round-trips commit_sha and sigstore provenance."""
+    sigstore = {
+        "rekor_log_index": 7,
+        "rekor_log_id": "xyz",
+        "integrated_time": "2025-02-02T00:00:00Z",
+        "certificate_san": "pkg.example.com",
+        "certificate_issuer": "Issuer",
+        "bundle_sha256": "sha256:" + "c" * 64,
+    }
+    spec = ServerPackageSpec(
+        package_name="example-mcp",
+        purl="pkg:npm/example-mcp",
+        ecosystem="npm",
+        commit_sha="feedface" * 5,
+        sigstore=sigstore,
+    )
+    d = spec.to_dict()
+    assert d["commit_sha"] == spec.commit_sha
+    assert d["sigstore"] == sigstore
+
+    restored = ServerPackageSpec.from_dict(d)
+    assert restored.commit_sha == spec.commit_sha
+    assert restored.sigstore == sigstore
+    assert restored.normalized_purl == "pkg:npm/example-mcp"
+
+
+def test_server_package_spec_backward_compatible_without_provenance() -> None:
+    """VC-33.5: Legacy ServerPackageSpec dicts lack provenance without failing."""
+    data = {
+        "package_name": "legacy-mcp",
+        "purl": "pkg:npm/legacy-mcp",
+        "ecosystem": "npm",
+    }
+    spec = ServerPackageSpec.from_dict(data)
+    assert spec.commit_sha is None
+    assert spec.sigstore is None
+    out = spec.to_dict()
+    assert out["commit_sha"] is None
+    assert out["sigstore"] is None
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("pkg:npm/%40Scope%2FServer@1.0.0", "pkg:npm/@scope/server@1.0.0"),
+        ("pkg:npm/@scope%2Fserver", "pkg:npm/@scope/server"),
+        ("pkg:PyPI/Foo_Bar.Baz@0.2.0", "pkg:pypi/foo-bar-baz@0.2.0"),
+        ("pkg:docker//org//srv@1.0.0", "pkg:docker/org/srv@1.0.0"),
+    ],
+)
+def test_normalize_purl(raw: str, expected: str) -> None:
+    """VC-33.6: normalize_purl normalizes and is idempotent."""
+    assert normalize_purl(raw) == expected
+    assert normalize_purl(normalize_purl(raw)) == expected
+    assert normalize_purl(expected) == expected
+
+
+def test_server_package_spec_normalized_purl_property() -> None:
+    """VC-33.6: ServerPackageSpec exposes normalized_purl while preserving raw purl."""
+    spec = ServerPackageSpec(
+        package_name="@scope/server",
+        purl="pkg:npm/%40Scope%2FServer@1.0.0",
+        ecosystem="npm",
+    )
+    assert spec.purl == "pkg:npm/%40Scope%2FServer@1.0.0"
+    assert spec.normalized_purl == "pkg:npm/@scope/server@1.0.0"
+
+
+def test_load_passports_snapshot_supports_provenance() -> None:
+    """VC-33.5: Real passports snapshot loads cleanly and exposes provenance fields."""
+    snapshot = Path("passports.json.gz")
+    if not snapshot.exists():
+        pytest.skip("passports.json.gz not present in workspace")
+    passports = load_passports(snapshot)
+    assert isinstance(passports, dict)
+    for spec in passports.values():
+        assert hasattr(spec, "commit_sha")
+        assert hasattr(spec, "sigstore")
+        assert spec.normalized_purl.startswith("pkg:")
