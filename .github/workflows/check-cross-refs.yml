@@ -1,0 +1,63 @@
+name: Check Cross-References
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  cross-refs:
+    name: Validate PR cross-references and mentions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate cross-references with mention_guard
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from mention_guard import find_cross_repo_close_refs, find_usernames
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+              event = json.load(handle)
+
+          pull_request = event.get("pull_request", {})
+          text = "\n".join(
+              part
+              for part in (pull_request.get("title"), pull_request.get("body"))
+              if part
+          )
+          labels = {label.get("name") for label in pull_request.get("labels", [])}
+
+          closing_refs = find_cross_repo_close_refs(text)
+          if closing_refs:
+              print("Cross-repo auto-closing keywords are not allowed:")
+              for ref in closing_refs:
+                  print(f"  - {ref}")
+              print("Use 'Upstream reference: owner/repo#123' instead.")
+              sys.exit(1)
+
+          mentions = find_usernames(text)
+          if mentions and "approved-upstream-ping" not in labels:
+              print("External @mentions require the 'approved-upstream-ping' label:")
+              for mention in mentions:
+                  print(f"  - {mention}")
+              sys.exit(1)
+
+          print("Cross-reference check passed.")
+          PY

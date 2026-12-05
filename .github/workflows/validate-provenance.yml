@@ -1,0 +1,64 @@
+name: Validate Provenance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-mentions:
+    name: Reject stray @mentions in commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scan commit messages with mention_guard
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            REV_RANGE="origin/${GITHUB_BASE_REF}..HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            REV_RANGE="HEAD~1..HEAD"
+          else
+            echo "No parent commit available; skipping mention guard."
+            REV_RANGE=""
+          fi
+          if [ -n "$REV_RANGE" ]; then
+            export REV_RANGE
+            python - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from mention_guard import find_usernames
+
+          raw = subprocess.check_output(
+              ["git", "log", os.environ["REV_RANGE"], "--pretty=%B%x00"],
+              text=True,
+          ).replace("\x00", "\n")
+
+          mentions = find_usernames(raw)
+          if mentions:
+              print("Found unauthorized @mentions in commit messages:")
+              for mention in mentions:
+                  print(f"  - {mention}")
+              print("Use 'Upstream reference: owner/repo#123' instead of @mentions.")
+              sys.exit(1)
+
+          print("No unauthorized @mentions found.")
+          PY
+          fi

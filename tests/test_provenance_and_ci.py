@@ -1,10 +1,22 @@
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from mention_guard import (
+    find_cross_repo_close_refs,
+    find_usernames,
+)
+
 DAILY_SYNC = Path(".github/workflows/daily_sync.yml")
 RELEASE = Path(".github/workflows/release.yml")
+VALIDATE_PROVENANCE = Path(".github/workflows/validate-provenance.yml")
+CHECK_CROSS_REFS = Path(".github/workflows/check-cross-refs.yml")
+PR_TEMPLATE = Path(".github/pull_request_template.md")
 
 
 def _load(path: Path) -> dict:
@@ -118,3 +130,105 @@ def test_release_workflow_is_reusable_and_notifies_downstream():
     jobs = workflow.get("jobs", {})
     assert "notify-downstream" in jobs
     assert "publish" in _needs(jobs["notify-downstream"])
+
+
+def test_validate_provenance_workflow_triggers_and_permissions():
+    workflow = _load(VALIDATE_PROVENANCE)
+    assert isinstance(workflow, dict)
+    on = _on(workflow)
+    assert "pull_request" in on
+    assert set(on["pull_request"]["types"]) == {
+        "opened",
+        "synchronize",
+        "reopened",
+        "edited",
+    }
+    assert on["push"]["branches"] == ["main"]
+    assert workflow["permissions"] == {"contents": "read"}
+
+
+def test_validate_provenance_uses_mention_guard():
+    text = VALIDATE_PROVENANCE.read_text(encoding="utf-8")
+    assert "actions/checkout@v4" in text
+    assert "fetch-depth: 0" in text
+    assert "actions/setup-python@v5" in text
+    assert "3.12" in text
+    assert "mention_guard" in text
+    assert "find_usernames" in text
+    assert "origin/${GITHUB_BASE_REF}..HEAD" in text
+    assert "HEAD~1..HEAD" in text
+
+
+def test_check_cross_refs_workflow_triggers_and_permissions():
+    workflow = _load(CHECK_CROSS_REFS)
+    assert isinstance(workflow, dict)
+    on = _on(workflow)
+    assert "pull_request" in on
+    assert set(on["pull_request"]["types"]) == {
+        "opened",
+        "synchronize",
+        "reopened",
+        "edited",
+        "labeled",
+        "unlabeled",
+    }
+    assert workflow["permissions"] == {
+        "contents": "read",
+        "pull-requests": "read",
+    }
+
+
+def test_check_cross_refs_uses_guard_and_label_gate():
+    text = CHECK_CROSS_REFS.read_text(encoding="utf-8")
+    assert "actions/checkout@v4" in text
+    assert "actions/setup-python@v5" in text
+    assert "GITHUB_EVENT_PATH" in text
+    assert "find_cross_repo_close_refs" in text
+    assert "find_usernames" in text
+    assert "approved-upstream-ping" in text
+    assert "Upstream reference: owner/repo#123" in text
+
+
+def test_pull_request_template_has_upstream_reference_guidance():
+    content = PR_TEMPLATE.read_text(encoding="utf-8")
+    lowered = content.lower()
+
+    assert "Upstream reference: owner/repo#123" in content
+    assert "approved-upstream-ping" in content
+    assert "fixes" in lowered
+    assert "closes" in lowered
+    assert "resolves" in lowered
+
+    assert "tests pass locally" in lowered
+    assert "documentation updated" in lowered
+    assert "pre-commit hooks run cleanly" in lowered
+
+
+def test_find_usernames_detects_mentions():
+    assert find_usernames("@alice") == ["@alice"]
+    assert find_usernames("cc @JMartynov") == ["@JMartynov"]
+
+
+def test_find_usernames_allows_packages_and_emails():
+    allowed = [
+        "pkg:npm/@modelcontextprotocol/server-postgres",
+        "pkg:npm/@scope%2Fserver@1.0.0",
+        "@scope/pkg",
+        "user@example.com",
+        "github-actions[bot]@users.noreply.github.com",
+    ]
+    for text in allowed:
+        assert find_usernames(text) == [], text
+
+
+def test_find_cross_repo_close_refs_rejects_cross_repo_keywords():
+    assert find_cross_repo_close_refs("Fixes owner/repo#123")
+    assert find_cross_repo_close_refs(
+        "Closes https://github.com/owner/repo/issues/42"
+    )
+    assert find_cross_repo_close_refs("Resolves org/pkg#7")
+
+
+def test_find_cross_repo_close_refs_allows_same_repo_and_neutral_refs():
+    assert find_cross_repo_close_refs("Fixes #123") == []
+    assert find_cross_repo_close_refs("Upstream reference: owner/repo#123") == []
