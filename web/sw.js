@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mcp-passports-v4-1796476185';
+const CACHE_NAME = 'mcp-passports-v4-1796562641';
 const ASSETS = [
   './',
   './index.html',
