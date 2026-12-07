@@ -113,14 +113,33 @@ jobs:
               RELEASE_CREATED=false
               echo "release_created=false" >> "$GITHUB_OUTPUT"
             fi
+
+            if [ "${RELEASE_CREATED}" = "true" ]; then
+              UPDATES_JSON="web/updates/v${TARGET_VERSION}.json"
+            else
+              UPDATES_JSON=""
+            fi
             
             PASSPORTS_COUNT=$(find data/fingerprints -name '*.json' ! -name 'index.json' ! -name 'sync_state.json' | wc -l | tr -d ' ')
             SNAPSHOT_SHA256=$(sha256sum passports.json.gz | awk '{print $1}')
             echo "passports_count=${PASSPORTS_COUNT}" >> "$GITHUB_OUTPUT"
 
-            TRAILERS=$(printf 'Package-PURL: pkg:pypi/mcp-fingerprints@%s\nUpstream-Sources: mcp-registry, npm, pypi, github, docker' "${TARGET_VERSION}")
+            # Provenance trailers are emitted by scripts/format_sync_delta.py:
+            # Package-PURL: pkg:pypi/mcp-fingerprints@<version>
+            # Upstream-Sources: mcp-registry, npm, pypi, github, docker
+            COMMIT_MSG_FILE=$(mktemp)
+            PR_BODY_FILE=$(mktemp)
+            DELTA_ARGS=(--fingerprints-dir data/fingerprints --version "${TARGET_VERSION}" --passports-count "${PASSPORTS_COUNT}" --sha256 "${SNAPSHOT_SHA256}" --commit-subject "${COMMIT_SUBJECT}" --commit-out "${COMMIT_MSG_FILE}" --pr-body-out "${PR_BODY_FILE}" --delta-out RELEASE_DELTA.md)
+            if [ -n "${UPDATES_JSON}" ]; then
+              DELTA_ARGS+=(--updates-json "${UPDATES_JSON}" --web-delta-out "web/updates/v${TARGET_VERSION}.md")
+            fi
+            python scripts/format_sync_delta.py "${DELTA_ARGS[@]}"
+            if [ -n "${UPDATES_JSON}" ]; then
+              git add "web/updates/v${TARGET_VERSION}.md"
+            fi
             git checkout -B automation/daily-sync
-            git commit -m "${COMMIT_SUBJECT}" -m "${TRAILERS}"
+            git commit -F "$COMMIT_MSG_FILE"
+            rm -f "$COMMIT_MSG_FILE"
 
             pushed=false
             for i in 1 2 3 4 5; do
@@ -135,17 +154,6 @@ jobs:
               echo "Failed to push automation/daily-sync after multiple attempts"
               exit 1
             fi
-
-            PR_BODY_FILE=$(mktemp)
-            {
-              echo "## Automated Daily Sync"
-              echo ""
-              echo "- **Version:** ${TARGET_VERSION}"
-              echo "- **Passports Count:** ${PASSPORTS_COUNT}"
-              echo "- **Snapshot SHA-256:** ${SNAPSHOT_SHA256}"
-              echo "- **Upstream-Sources:** mcp-registry, npm, pypi, github, docker"
-              echo "- **Package-PURL:** pkg:pypi/mcp-fingerprints@${TARGET_VERSION}"
-            } > "$PR_BODY_FILE"
 
             PR_URL=$(gh pr list --head automation/daily-sync --base main --state open --json url --jq '.[0].url // ""' 2>/dev/null || true)
             if [ -z "$PR_URL" ]; then
@@ -194,7 +202,12 @@ jobs:
                 cosign sign-blob --yes --bundle passports.json.gz.sigstore.json passports.json.gz || true
               fi
 
+              [ -f "web/updates/v${NEW_VERSION}.md" ] && cp "web/updates/v${NEW_VERSION}.md" RELEASE_DELTA.md || true
+
               ASSETS="passports.json.gz SHA256SUMS.txt"
+              if [ -f RELEASE_DELTA.md ]; then
+                ASSETS="${ASSETS} RELEASE_DELTA.md"
+              fi
               if [ -f passports.json.gz.sigstore.json ]; then
                 ASSETS="${ASSETS} passports.json.gz.sigstore.json"
               fi

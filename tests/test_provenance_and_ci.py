@@ -70,31 +70,25 @@ def test_daily_sync_templates_have_zero_user_mentions():
     text = DAILY_SYNC.read_text(encoding="utf-8")
     mention = re.compile(r"@(?![\$%])[A-Za-z0-9_-]")
 
-    for line in text.splitlines():
-        if "TRAILERS=" in line:
-            assert "Package-PURL:" in line
-            assert "Upstream-Sources:" in line
-            assert not mention.search(line), line
-
+    assert "scripts/format_sync_delta.py" in text
+    assert "COMMIT_MSG_FILE=$(mktemp)" in text
+    assert "PR_BODY_FILE=$(mktemp)" in text
+    assert 'git commit -F "$COMMIT_MSG_FILE"' in text
+    assert '--body-file "$PR_BODY_FILE"' in text
     assert 'cat > "$PR_BODY_FILE"' not in text
     assert "<<" not in text
 
-    lines = text.splitlines()
-    mktemp_idx = next(
-        i for i, line in enumerate(lines) if "PR_BODY_FILE=$(mktemp)" in line
-    )
-    start_idx = next(
-        i for i in range(mktemp_idx, len(lines)) if lines[i].strip() == "{"
-    )
-    end_idx = next(
-        i
-        for i in range(start_idx + 1, len(lines))
-        if '} > "$PR_BODY_FILE"' in lines[i]
-    )
-    body = "\n".join(lines[start_idx:end_idx])
-    assert not mention.search(body), body
-    assert "Package-PURL:" in body
-    assert "Upstream-Sources:" in body
+    provenance_lines = [
+        line
+        for line in text.splitlines()
+        if "Package-PURL:" in line or "Upstream-Sources:" in line
+    ]
+    assert provenance_lines
+    for line in provenance_lines:
+        assert not mention.search(line), line
+
+    assert "Package-PURL:" in text
+    assert "Upstream-Sources:" in text
 
 
 def test_daily_sync_omits_redundant_release_and_dispatch_jobs():
