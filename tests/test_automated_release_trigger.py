@@ -1,6 +1,6 @@
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 # Import bump_version dynamically from scripts/
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
@@ -104,7 +104,8 @@ def test_workflows_have_correct_triggers():
     assert "scripts/bump_version.py --apply" in daily_sync_content
     assert 'git tag "v${NEW_VERSION}"' in daily_sync_content
     assert "gh release create" in daily_sync_content
-    assert "pypi-release:" in daily_sync_content
-    assert "pypa/gh-action-pypi-publish" in daily_sync_content
+    assert "pypi-release:" not in daily_sync_content
+    assert "pypa/gh-action-pypi-publish" in release_content
+    assert "published" in release_content
     assert "git status --porcelain data/fingerprints/" in daily_sync_content
     assert "release_created" in daily_sync_content

@@ -28,8 +28,8 @@ def test_web_catalog_under_50mb(tmp_path):
     assert path.stat().st_size < MAX_BYTES, f"catalog.json is {path.stat().st_size} bytes"
 
 
-def test_daily_sync_dispatch_payload_keys():
-    text = Path(".github/workflows/daily_sync.yml").read_text(encoding="utf-8")
+def test_release_dispatch_payload_keys():
+    text = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "upstream_version" in text
     assert "passports_count" in text
     assert "fingerprints_version" not in text

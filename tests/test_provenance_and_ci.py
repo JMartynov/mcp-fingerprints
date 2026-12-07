@@ -97,20 +97,26 @@ def test_daily_sync_templates_have_zero_user_mentions():
     assert "Upstream-Sources:" in body
 
 
-def test_pypi_release_calls_reusable_release_workflow():
+def test_daily_sync_omits_redundant_release_and_dispatch_jobs():
     workflow = _load(DAILY_SYNC)
-    job = workflow["jobs"]["pypi-release"]
-    assert job.get("uses") == "./.github/workflows/release.yml"
-    assert "ref" in job.get("with", {})
+    assert "pypi-release" not in workflow["jobs"]
+    assert "dispatch-downstream" not in workflow["jobs"]
+    assert "deploy-pages" in workflow["jobs"]
 
 
-def test_dispatch_downstream_depends_on_pypi_release():
-    workflow = _load(DAILY_SYNC)
-    needs = _needs(workflow["jobs"]["dispatch-downstream"])
-    assert "sync-mcp-passports" in needs
-    assert "pypi-release" in needs
+def test_release_workflow_is_reusable_and_notifies_downstream():
+    workflow = _load(RELEASE)
+    on = _on(workflow)
+    assert "workflow_call" in on
+    assert "ref" in on["workflow_call"].get("inputs", {})
+    assert "release" in on
+    assert "published" in on["release"].get("types", [])
 
-    text = DAILY_SYNC.read_text(encoding="utf-8")
+    jobs = workflow.get("jobs", {})
+    assert "notify-downstream" in jobs
+    assert "publish" in _needs(jobs["notify-downstream"])
+
+    text = RELEASE.read_text(encoding="utf-8")
     assert "upstream_fingerprints_updated" in text
     assert "curl -fsSL" in text
     for repo in (
@@ -119,17 +125,6 @@ def test_dispatch_downstream_depends_on_pypi_release():
         "JMartynov/verityredteam",
     ):
         assert repo in text
-
-
-def test_release_workflow_is_reusable_and_notifies_downstream():
-    workflow = _load(RELEASE)
-    on = _on(workflow)
-    assert "workflow_call" in on
-    assert "ref" in on["workflow_call"].get("inputs", {})
-
-    jobs = workflow.get("jobs", {})
-    assert "notify-downstream" in jobs
-    assert "publish" in _needs(jobs["notify-downstream"])
 
 
 def test_validate_provenance_workflow_triggers_and_permissions():
