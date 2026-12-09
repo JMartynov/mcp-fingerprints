@@ -1,5 +1,6 @@
-import yaml
 from pathlib import Path
+
+import yaml
 
 
 def test_deploy_pages_workflow():
@@ -16,6 +17,8 @@ def test_deploy_pages_workflow():
     assert "web/**" in on["push"]["paths"]
     assert "scripts/generate_web_catalog.py" in on["push"]["paths"]
     assert "workflow_dispatch" in on
+
+    assert workflow.get("concurrency") == {"group": "pages", "cancel-in-progress": False}
 
     assert "permissions" in workflow
     assert workflow["permissions"].get("contents") == "read"
@@ -44,7 +47,7 @@ def test_daily_sync_deploy_pages_job():
     assert "deploy-pages" in workflow["jobs"]
 
     job = workflow["jobs"]["deploy-pages"]
-    assert job.get("concurrency") == {"group": "pages", "cancel-in-progress": True}
+    assert job.get("concurrency") == {"group": "pages", "cancel-in-progress": False}
 
     steps = job["steps"]
     uses = [step.get("uses") for step in steps if "uses" in step]
