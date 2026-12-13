@@ -16,9 +16,11 @@
 
 - **Research & Doc Finalizer Rules**:
   - **Researcher → ATDD Author Signature Manifest**: Run `aider_bridge.py scope --json` synchronously *first* (do not read files in parallel while `scope` runs; never use `rg`, which is not on `PATH`). Researcher subagents MUST write a structured `<scratch>/<milestone>_manifest.md` (file paths, exact line ranges, function/class signatures, and schema/catalog scope) and hand off the *file path* — never truncated inline prose — to `ATDD Author` (or DeepSeek `--mode medium`) to eliminate duplicate-path `read_file` loops.
-  - **Mandatory DeepSeek Delegation in Docs/Release Finalizers**: Docs/Release Finalizer subagents MUST NOT use LLM search/replace (`edit_file` or Aider) on large `TASK_BOARD.md` files; apply deterministic Python/portal scripts for board and index updates, and limit DeepSeek `aider_bridge.py dispatch --mode medium` (≤3 files) to `README.md`/release copy plus parity and version bumps (with `--test-cmd` / `--lint-cmd`).
-  - **Subagent Turn Cap & Per-Repo Splitting**: Cap any single subagent at ≤25 turns; split multi-repo or multi-milestone board/doc updates into stateless per-repo batches to prevent quadratic Gemini cache-read growth.
-  - **`flash_lite` Guardrails**: Restrict `flash_lite` to single-command mechanical tasks (`merge-worktree`, `pytest` verification) with an explicit `--cwd` pre-check; use `flash` for multi-step DeepSeek engineering or multi-repo work.
+  - **Main-Thread Delegation & Scripted Docs/Releases**: Main thread delegates strictly — no direct multi-file edits, no `aider_bridge.py` invocations, and no manual `<scratch>` manifest/prompt writes (`Researcher` writes manifests; `ATDD Author`/workers write prompts). Docs/Release Finalizer subagents MUST use deterministic scripts (e.g., `scripts/release_bump.py`, `scripts/build_docs_portal.py`) for version bumps, releases, `TASK_BOARD.md`, and index updates instead of LLM search/replace across many files. Limit DeepSeek `aider_bridge.py dispatch --mode medium` (≤3 files, with `--test-cmd` / `--lint-cmd`) to bounded `README.md`/release copy and parity edits.
+  - **Subagent Turn Cap, Turn-20 Handoff & Per-Repo Splitting**: Cap any single subagent at ≤25 turns; split multi-repo or multi-milestone board/doc updates into stateless per-repo batches to prevent quadratic Gemini cache-read growth. If a subagent reaches turn `20` without completing, write remaining state to `<scratch>/<task>_handoff.md` and return via `send_message` so the caller spawns a fresh worker.
+  - **No Polling (`schedule` / `manage_task`)**: Never poll CI, PyPI, or `pytest` with `schedule` or `manage_task("status")`. Run one blocking command (`gh run watch --exit-status`, `timeout ... pytest` with `NotificationTimeoutSeconds`) and wait reactively (0 tool calls if backgrounded).
+  - **`flash_lite` & `429` Quota Guardrails**: Restrict `flash_lite` to single-command checks only (`merge-worktree`, `pytest` verification) with an explicit `--cwd` pre-check; use `flash` for multi-step DeepSeek engineering or multi-repo work. On `429 RESOURCE_EXHAUSTED`, perform a single `180s` backoff then relaunch with `Model: "inherit"` (no immediate retry).
+  - **Browser File Uploads**: Stage upload files into `<Artifact Directory Path>/browser_sandbox/uploads/<filename>` and delegate via the built-in `browser` subagent.
 - **No Read-Only `--plan-align` Audits**: Never invoke `aider_bridge.py --plan-align` for read-only repo audits (use Antigravity `research` `flash` subagents or `aider_bridge.py scope`). Use `--plan-align` only when true architectural ambiguity exists.
 - **Preserve Deterministic Hashing & Zero-Mock Data**: Keep canonical SHA-256 hashing (`canonical_hash`, `toolset_canonical_hash`) deterministic; never fabricate passport data or commit `.env` secrets.
 
@@ -26,7 +28,7 @@
 
 ## 3. Shared `.env` & DeepSeek Worktree Workflow (`aider_bridge.py`)
 
-`DEEPSEEK_API_KEY` lives in `/Users/ivan/Project/3t.tools.intellij/verityredteam/.env`. Source it before invoking `aider_bridge.py`:
+Run `aider_bridge.py` from the target repo root and ensure `.env` `DEEPSEEK_API_KEY` is present (bridge falls back to parent repo `.env`, or source `/Users/ivan/Project/3t.tools.intellij/verityredteam/.env`):
 
 ```bash
 set -a && source /Users/ivan/Project/3t.tools.intellij/verityredteam/.env && set +a
@@ -50,6 +52,8 @@ set -a && source /Users/ivan/Project/3t.tools.intellij/verityredteam/.env && set
      --test-cmd "UV_PROJECT_ENVIRONMENT=<main-repo>/.venv uv run --no-sync pytest -m 'not integration' <test_file>"
    ```
    - **Contract & Context Hygiene**:
+     - Never pass out-of-repo paths (such as `<scratch>/*.md`) in `--read-files` — use in-repo copies.
+     - Always pass `--test-cmd` with `dispatch --mode medium` (auto-enables `--no-questions`). Never pipe `aider_bridge.py` through `| tail` without checking exit status (use `set -o pipefail` or `--tail`).
      - Always pass `--message-file <path>` for multi-line prompts (avoid inline `MSG=$(cat <<'EOF'...)` heredocs).
      - Pass `--allow-large-context` upfront when large specs/files (`>100` KB) are in `--read-files` (`aider_bridge.py` also automatically shields `data/`, `*.json`, `uv.lock`, and unrequested files `>100` KB, and trips `--max-context-kb` before calling DeepSeek).
      - **Interactive Questions & Session Recovery**: On exit `10`, run `aider_bridge.py inspect --task-id "<task_id>" --json`, then `aider_bridge.py reply --task-id "<task_id>" --answer "..."`. Never delete `.aider-sessions/<id>` on `reply` errors; use `inspect --json` + `turn --restore --allow-large-context` to preserve prefix cache.
