@@ -81,3 +81,6 @@ set -a && source /Users/ivan/Project/3t.tools.intellij/verityredteam/.env && set
 uv run pytest -v -m "not integration"   # Fast unit & invariant suite
 uv run ruff check src tests             # Lint check
 ```
+
+- **Release Version Bump**: Run `uv run python scripts/release_bump.py <new_version>` (`--dry-run` / `--check`) to deterministically update and verify all release version locations.
+- **Blocking CI/PyPI Wait**: Run `scripts/wait_ci.sh [--pypi <pkg> <version>] [--run-id ID]` as a single blocking command for HEAD CI runs and PyPI publish verification.
