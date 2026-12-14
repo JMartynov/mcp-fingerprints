@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import os
-import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -85,12 +85,16 @@ def load_passports_map(
             if isinstance(data, dict) and data.get("package_name"):
                 result[data["package_name"]] = data
     elif p.is_file():
-        with open(p, "r", encoding="utf-8") as json_f:
-            data = json.load(json_f)
+        if p.suffix == ".gz":
+            with gzip.open(p, "rt", encoding="utf-8") as json_f:
+                data = json.load(json_f)
+        else:
+            with open(p, "r", encoding="utf-8") as json_f:
+                data = json.load(json_f)
         if isinstance(data, list):
             for pass_data in data:
                 if isinstance(pass_data, dict):
-                    pkg = pass_data.get("package_name")
+                    pkg = pass_data.get("package_name") or pass_data.get("name")
                     if pkg:
                         result[pkg] = pass_data
         elif isinstance(data, dict):
@@ -101,7 +105,7 @@ def load_passports_map(
                 elif isinstance(passports, list):
                     for pass_data in passports:
                         if isinstance(pass_data, dict):
-                            pkg = pass_data.get("package_name")
+                            pkg = pass_data.get("package_name") or pass_data.get("name")
                             if pkg:
                                 result[pkg] = pass_data
             elif data.get("package_name"):
@@ -352,7 +356,12 @@ def dispatch_drift_webhook(
     timeout: float = 5.0,
 ) -> bool:
     """Dispatch drift audit notification payload to a configured webhook (Slack, Discord, generic)."""
-    target_url = webhook_url or os.environ.get("DRIFT_WEBHOOK_URL")
+    target_url = (
+        webhook_url
+        or os.environ.get("DRIFT_WEBHOOK_URL")
+        or os.environ.get("WEBHOOK_URL")
+        or os.environ.get("SLACK_WEBHOOK_URL")
+    )
     if not target_url:
         logger.info("No webhook URL configured; skipping notification dispatch.")
         return False
@@ -373,11 +382,14 @@ def dispatch_drift_webhook(
         req = urllib.request.Request(
             target_url,
             data=data,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "mcp-fingerprints-drift-detector/1.0",
+            },
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status in (200, 204)
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning("Failed to dispatch webhook: %s", e)
         return False
 

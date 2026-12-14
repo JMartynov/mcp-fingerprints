@@ -235,29 +235,25 @@ class InventoryDiffer:
                 continue
 
             # Description / instruction surface drift (un-nested from canonical_hash check)
-            if (t_old.description_hash != t_new.description_hash) or (
-                t_old.description != t_new.description
-            ):
-                if t_old.description != t_new.description:
-                    diff_lines = list(
-                        difflib.unified_diff(
-                            (t_old.description or "").splitlines(),
-                            (t_new.description or "").splitlines(),
-                            fromfile=f"{t_name}:old.description",
-                            tofile=f"{t_name}:new.description",
-                            lineterm="",
-                        )
+            if t_old.description != t_new.description:
+                diff_lines = list(
+                    difflib.unified_diff(
+                        (t_old.description or "").splitlines(),
+                        (t_new.description or "").splitlines(),
+                        fromfile=f"{t_name}:old.description",
+                        tofile=f"{t_name}:new.description",
+                        lineterm="",
                     )
-                    description_changes.append(
-                        f"Tool '{t_name}': Description changed\n" + "\n".join(diff_lines)
-                    )
-                else:
-                    description_changes.append(
-                        f"Tool '{t_name}': Nested instruction surface changed (description_hash differ)"
-                    )
-                changes.append(
-                    f"Tool '{t_name}': Description/instruction surface changed"
                 )
+                description_changes.append(
+                    f"Tool '{t_name}': Description changed\n" + "\n".join(diff_lines)
+                )
+                changes.append(f"Tool '{t_name}': Description changed")
+            elif t_old.description_hash != t_new.description_hash:
+                description_changes.append(
+                    f"Tool '{t_name}': Nested instruction surface changed (description_hash differ)"
+                )
+                changes.append(f"Tool '{t_name}': Instruction surface changed")
 
             if t_old.annotations != t_new.annotations:
                 changed_keys = sorted(

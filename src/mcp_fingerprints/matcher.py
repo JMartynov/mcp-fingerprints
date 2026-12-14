@@ -150,19 +150,25 @@ class FingerprintMatcher:
         # ---------------------------------------------------------------------
         # LAYER 1: Exact Canonical Toolset Hash Match (Fast-Path)
         # ---------------------------------------------------------------------
-        candidates_v2 = _pick_candidates(
-            self._by_toolset_hash.get(observed_toolset_hash_v2, []), "2"
-        )
-        candidates_v1 = []
-        if not candidates_v2:
+        layer1_candidates: list[tuple[str, VersionFingerprint]] = []
+        layer1_used_v2_hash = False
+        if observed_toolset_hash_v2 in self._by_toolset_hash:
+            cands = self._by_toolset_hash[observed_toolset_hash_v2]
+            cands_v2 = _pick_candidates(cands, "2")
+            if cands_v2:
+                layer1_candidates = cands_v2
+                layer1_used_v2_hash = True
+            elif cands:
+                layer1_candidates = list(cands)
+                layer1_used_v2_hash = True
+
+        if not layer1_candidates:
             observed_toolset_hash_v1 = compute_toolset_canonical_hash(
                 tools, canonicalizer_version=LEGACY_CANONICALIZER_VERSION
             )
-            candidates_v1 = _pick_candidates(
+            layer1_candidates = _pick_candidates(
                 self._by_toolset_hash.get(observed_toolset_hash_v1, []), "1"
             )
-
-        layer1_candidates = candidates_v2 or candidates_v1
         if layer1_candidates:
             best_pkg_name, best_ver = layer1_candidates[0]
             if server_name_hint:
@@ -174,7 +180,7 @@ class FingerprintMatcher:
             matched_cv = str(getattr(best_ver, "canonicalizer_version", "1.x") or "1.x")
             obs_sigs_for_cmp = (
                 observed_tool_sigs_v2
-                if matched_cv.startswith("2.")
+                if layer1_used_v2_hash or matched_cv.startswith("2.")
                 else _v1_sigs()
             )
             description_drift: list[str] = []
