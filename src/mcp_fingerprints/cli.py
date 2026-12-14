@@ -4,6 +4,7 @@ from pathlib import Path
 
 
 import argparse
+import inspect
 import json
 import logging
 import os
@@ -305,6 +306,21 @@ def main() -> None:
         "-l", "--long", action="store_true", help="Shortcut for --format long"
     )
     probe_p.add_argument(
+        "--lockfile",
+        help="Path to lockfile (.mcp.lock.json) for connect-time verification",
+    )
+    probe_p.add_argument(
+        "--fail-on-drift",
+        action="store_true",
+        help="Exit with code 2 if lockfile drift is detected",
+    )
+    probe_p.add_argument(
+        "--min-truncation",
+        type=int,
+        default=16,
+        help="Minimum expected description length before truncation warning (default: 16)",
+    )
+    probe_p.add_argument(
         "cmd",
         nargs=argparse.REMAINDER,
         help="Server launch command and arguments (e.g. -- npx ...)",
@@ -538,6 +554,14 @@ def main() -> None:
     )
     
     scan_configs_p.add_argument(
+        "--lockfile",
+        help="Verify discovered servers against this lockfile",
+    )
+    scan_configs_p.add_argument(
+        "--write-lockfile",
+        help="Write a lockfile from discovered servers to this path",
+    )
+    scan_configs_p.add_argument(
         "--compare-snapshot", help="Compare current scan against a previous baseline snapshot"
     )
     scan_configs_p.add_argument(
@@ -613,23 +637,155 @@ def main() -> None:
         if isinstance(report, snapshot_diff.InventorySnapshot):
             inventory = report
         elif isinstance(report, LocalInventoryReport):
+            from mcp_fingerprints.canonicalizer import (
+                CANONICALIZER_VERSION,
+                compute_toolset_canonical_hash,
+                extract_tool_signature,
+            )
+
+            ds_cls = snapshot_diff.DiscoveredServer
+            try:
+                ds_params = set(inspect.signature(ds_cls).parameters.keys())
+            except (TypeError, ValueError):
+                ds_params = None
+
+            def _make_ds(**kw: Any) -> Any:
+                if ds_params is None:
+                    return ds_cls(**kw)
+                return ds_cls(**{k: v for k, v in kw.items() if k in ds_params})
+
             discovered = []
             for s in report.servers:
                 c_name = Path(s.get("config_source", "")).name or "unknown"
-                discovered.append(
-                    snapshot_diff.DiscoveredServer(
-                        server_name=s.get("name", ""),
-                        client_name=c_name,
-                        command=s.get("command"),
-                        args=s.get("args", []),
-                        env=s.get("env", {}),
-                        url=s.get("url"),
-                        headers=s.get("headers", {}),
-                    )
+                live_probe = s.get("live_probe") or {}
+                raw_tools = (
+                    live_probe.get("tools_observed", [])
+                    if isinstance(live_probe, dict)
+                    else []
                 )
+                tool_sigs = []
+                for t in raw_tools or []:
+                    if isinstance(t, dict):
+                        try:
+                            tool_sigs.append(
+                                extract_tool_signature(
+                                    t, canonicalizer_version=CANONICALIZER_VERSION
+                                )
+                            )
+                        except Exception:
+                            continue
+                ts_hash = None
+                if raw_tools:
+                    try:
+                        ts_hash = compute_toolset_canonical_hash(
+                            raw_tools, canonicalizer_version=CANONICALIZER_VERSION
+                        )
+                    except Exception:
+                        ts_hash = None
+
+                package_name = s.get("package_name")
+                version = s.get("version")
+                match_info = (
+                    live_probe.get("match")
+                    if isinstance(live_probe, dict)
+                    else None
+                )
+                if isinstance(match_info, dict):
+                    package_name = package_name or match_info.get("package_name")
+                    version = version or match_info.get("matched_version")
+
+                kw: dict[str, Any] = {
+                    "server_name": s.get("name", ""),
+                    "client_name": c_name,
+                    "command": s.get("command"),
+                    "args": s.get("args", []),
+                    "env": s.get("env", {}),
+                    "url": s.get("url"),
+                    "headers": s.get("headers", {}),
+                    "version": version,
+                    "package_name": package_name,
+                    "canonicalizer_version": CANONICALIZER_VERSION,
+                    "toolset_canonical_hash": ts_hash,
+                    "tools": tool_sigs,
+                    "trust_source": "probed" if tool_sigs else None,
+                }
+                discovered.append(_make_ds(**kw))
             inventory = snapshot_diff.InventorySnapshot(servers=discovered)
         else:
             inventory = snapshot_diff.InventorySnapshot()
+
+        if getattr(args, "write_lockfile", None) or getattr(args, "lockfile", None):
+            from mcp_fingerprints.lockfile import (
+                LockfileDocument,
+                build_lockfile_from_servers,
+                verify_tools_against_lockfile,
+            )
+
+            server_dicts = []
+            for srv in inventory.servers:
+                cfg_path = getattr(srv, "config_path", None)
+                if cfg_path is None:
+                    cfg_path = getattr(srv, "config_source", None)
+                server_dicts.append(
+                    {
+                        "server_name": getattr(srv, "server_name", ""),
+                        "name": getattr(srv, "server_name", ""),
+                        "package_name": getattr(srv, "package_name", None),
+                        "version": getattr(srv, "version", None),
+                        "ecosystem": getattr(srv, "ecosystem", None) or "npm",
+                        "tools": list(getattr(srv, "tools", []) or []),
+                        "env": getattr(srv, "env", {}) or {},
+                        "client_id": getattr(srv, "client_name", "") or "unknown",
+                        "client_name": getattr(srv, "client_name", "") or "unknown",
+                        "config_path": cfg_path,
+                        "scope": "project",
+                        "project_id": str(Path.cwd()),
+                    }
+                )
+
+            if getattr(args, "write_lockfile", None):
+                wp = Path(args.write_lockfile)
+                existing = None
+                if wp.exists():
+                    try:
+                        existing = LockfileDocument.load(wp)
+                    except Exception:
+                        existing = None
+                doc = build_lockfile_from_servers(
+                    server_dicts, existing=existing, workspace_dir=Path.cwd()
+                )
+                doc.save(wp)
+                print(f"Wrote lockfile to {wp}")
+
+            if getattr(args, "lockfile", None):
+                lp = Path(args.lockfile)
+                if lp.exists():
+                    doc = LockfileDocument.load(lp)
+                    drift_found = False
+                    for sd in server_dicts:
+                        key = sd.get("package_name") or sd.get("server_name") or ""
+                        contract = doc.contracts.get(key)
+                        if contract is None:
+                            for ck, c in doc.contracts.items():
+                                if (
+                                    c.package_name
+                                    and c.package_name == sd.get("package_name")
+                                ) or ck == key:
+                                    contract = c
+                                    break
+                        if contract is not None and sd["tools"]:
+                            res = verify_tools_against_lockfile(contract, sd["tools"])
+                            if res.status == "DRIFT_DETECTED":
+                                drift_found = True
+                                print(f"DRIFT: {sd.get('server_name')}")
+                                for d in res.drift_details:
+                                    print(f"  - {d}")
+                        elif contract is None:
+                            print(f"UNPINNED: {sd.get('server_name')}")
+                    if drift_found and getattr(args, "fail_on_drift", False):
+                        sys.exit(2)
+                else:
+                    logger.warning("Lockfile not found: %s", lp)
 
         if args.output:
             if isinstance(report, LocalInventoryReport):
@@ -923,6 +1079,8 @@ def main() -> None:
             timeout=args.timeout,
             server_name_hint=args.server_hint,
             min_confidence_threshold=args.threshold,
+            lockfile_path=getattr(args, "lockfile", None),
+            min_truncation=getattr(args, "min_truncation", 16),
         )
 
         fmt = args.format
@@ -936,6 +1094,9 @@ def main() -> None:
         from mcp_fingerprints.reporter import format_probe_report
 
         print(format_probe_report(report, format_type=fmt))
+
+        if getattr(args, "fail_on_drift", False) and report.lockfile_status == "DRIFT_DETECTED":
+            sys.exit(2)
 
     elif args.command == "build-index":
         script_path = (

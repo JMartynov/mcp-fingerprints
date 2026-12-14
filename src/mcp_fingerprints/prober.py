@@ -34,6 +34,184 @@ from mcp_fingerprints.protocol_validator import (
 logger = logging.getLogger("mcp_fingerprints.prober")
 
 
+def _check_description_bounds(
+    tools: list[dict[str, Any]] | None, min_truncation: int = 16
+) -> list[str]:
+    """Flag tools whose top-level description is suspiciously short/truncated."""
+    warnings: list[str] = []
+    for tool in tools or []:
+        if not isinstance(tool, dict):
+            continue
+        name = tool.get("name", "<unknown>")
+        desc = tool.get("description")
+        if isinstance(desc, str):
+            stripped = desc.strip()
+            if stripped and len(stripped) < min_truncation:
+                warnings.append(
+                    f"{name}: description appears truncated "
+                    f"({len(stripped)} chars < {min_truncation})"
+                )
+    return warnings
+
+
+def _verify_sigstore_metadata(meta: Any) -> bool | None:
+    if not meta or not isinstance(meta, dict):
+        return None
+    bundle = str(meta.get("bundle_sha256") or "")
+    if not bundle.startswith("sha256:"):
+        return False
+    digest = bundle.split(":", 1)[1]
+    if len(digest) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digest):
+        return False
+    if not meta.get("rekor_log_id") and not meta.get("rekor_log_index"):
+        return False
+    return True
+
+
+def _find_sigstore_metadata(matcher: Any, match_result: Any) -> Any:
+    pkg_name = getattr(match_result, "package_name", None)
+    if not pkg_name:
+        return None
+    pkg_spec = None
+    fast_index = getattr(matcher, "fast_index", None)
+    if fast_index is not None:
+        try:
+            pkg_spec = fast_index.find_package_by_hint_or_alias(pkg_name)
+        except Exception:
+            pkg_spec = None
+    if pkg_spec is None:
+        return None
+    matched_ver = getattr(match_result, "matched_version", None)
+    for v in getattr(pkg_spec, "versions", ()) or ():
+        if getattr(v, "version", None) == matched_ver:
+            meta = getattr(v, "sigstore", None)
+            if meta:
+                return meta
+    meta = getattr(pkg_spec, "sigstore", None)
+    return meta or None
+
+
+def _verify_connect_time_state(
+    *,
+    matcher: Any,
+    tools: list[dict[str, Any]],
+    match_result: Any,
+    server_name_hint: str | None,
+    lockfile_path: str | Path | None,
+    server_key: str | None,
+    cwd: str | Path | None,
+    min_truncation: int,
+    verify_sigstore: bool,
+) -> dict[str, Any]:
+    from mcp_fingerprints.canonicalizer import (
+        CANONICALIZER_VERSION,
+        compute_toolset_canonical_hash,
+        compute_toolset_description_hash,
+    )
+    from mcp_fingerprints.lockfile import (
+        LockfileDocument,
+        resolve_lockfile_path,
+        verify_tools_against_lockfile,
+    )
+
+    updates: dict[str, Any] = {
+        "toolset_canonical_hash": None,
+        "toolset_description_hash": None,
+        "canonicalizer_version": CANONICALIZER_VERSION,
+        "lockfile_status": None,
+        "lockfile_trust_tier": None,
+        "lockfile_drift_details": [],
+        "truncation_warnings": list(
+            _check_description_bounds(tools, min_truncation=min_truncation)
+        ),
+        "sigstore_verified": None,
+    }
+
+    if tools:
+        try:
+            updates["toolset_canonical_hash"] = compute_toolset_canonical_hash(
+                tools, canonicalizer_version=CANONICALIZER_VERSION
+            )
+        except Exception:
+            pass
+        try:
+            updates["toolset_description_hash"] = compute_toolset_description_hash(
+                tools
+            )
+        except Exception:
+            pass
+
+    resolved_path, tier = resolve_lockfile_path(
+        explicit_path=lockfile_path, workspace_dir=cwd
+    )
+    if resolved_path is not None:
+        doc = None
+        try:
+            doc = LockfileDocument.load(resolved_path)
+        except Exception:
+            doc = None
+        if doc is not None:
+            contract = None
+            if server_key is not None:
+                contract = doc.contracts.get(server_key)
+            else:
+                candidates: list[str] = []
+                if match_result is not None:
+                    purl = getattr(match_result, "purl", None)
+                    pkg = getattr(match_result, "package_name", None)
+                    ver = getattr(match_result, "matched_version", None)
+                    if purl:
+                        candidates.append(str(purl))
+                    if pkg:
+                        candidates.append(str(pkg))
+                        if ver:
+                            candidates.append(f"{pkg}@{ver}")
+                if server_name_hint:
+                    candidates.append(str(server_name_hint))
+                for cand in candidates:
+                    if cand in doc.contracts:
+                        contract = doc.contracts[cand]
+                        break
+                if contract is None:
+                    for cand in candidates:
+                        for key, c in doc.contracts.items():
+                            if (
+                                cand in key
+                                or key in cand
+                                or (c.package_name and c.package_name == cand)
+                                or (c.server_key and c.server_key == cand)
+                            ):
+                                contract = c
+                                break
+                        if contract is not None:
+                            break
+            if contract is not None:
+                res = verify_tools_against_lockfile(
+                    contract, tools, min_truncation=min_truncation
+                )
+                updates["lockfile_status"] = res.status
+                updates["lockfile_trust_tier"] = tier
+                updates["lockfile_drift_details"] = list(res.drift_details)
+                existing_warnings = updates["truncation_warnings"]
+                for w in res.truncation_warnings:
+                    if w not in existing_warnings:
+                        existing_warnings.append(w)
+            else:
+                updates["lockfile_status"] = "UNPINNED"
+                updates["lockfile_trust_tier"] = tier
+
+    if (
+        verify_sigstore
+        and match_result is not None
+        and getattr(match_result, "matched", False)
+    ):
+        sig_meta = _find_sigstore_metadata(matcher, match_result)
+        if sig_meta:
+            updates["sigstore_verified"] = _verify_sigstore_metadata(sig_meta)
+
+    return updates
+
+
 @dataclass
 class ProbeReport:
     """Consolidated probe and identification report."""
@@ -52,11 +230,20 @@ class ProbeReport:
     latest_version: str | None = None
     is_outdated: bool = False
     protocol_version: str | None = None
+    toolset_canonical_hash: str | None = None
+    toolset_description_hash: str | None = None
+    canonicalizer_version: str = "2.0.0"
+    lockfile_status: str | None = None
+    lockfile_trust_tier: str | None = None
+    lockfile_drift_details: list[str] = field(default_factory=list)
+    truncation_warnings: list[str] = field(default_factory=list)
+    sigstore_verified: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "server_command": self.server_command,
             "connection_successful": self.connection_successful,
+            "tools_observed": self.tools_observed,
             "tools_count": len(self.tools_observed),
             "prompts_count": len(self.prompts_observed),
             "resources_count": len(self.resources_observed),
@@ -69,6 +256,14 @@ class ProbeReport:
             "latest_version": self.latest_version,
             "is_outdated": self.is_outdated,
             "protocol_version": self.protocol_version,
+            "toolset_canonical_hash": self.toolset_canonical_hash,
+            "toolset_description_hash": self.toolset_description_hash,
+            "canonicalizer_version": self.canonicalizer_version,
+            "lockfile_status": self.lockfile_status,
+            "lockfile_trust_tier": self.lockfile_trust_tier,
+            "lockfile_drift_details": self.lockfile_drift_details,
+            "truncation_warnings": self.truncation_warnings,
+            "sigstore_verified": self.sigstore_verified,
         }
 
 
@@ -197,6 +392,10 @@ class McpStdioProber:
         server_name_hint: str | None = None,
         min_confidence_threshold: float = 0.65,
         env: dict[str, str] | None = None,
+        lockfile_path: str | Path | None = None,
+        server_key: str | None = None,
+        min_truncation: int = 16,
+        verify_sigstore: bool = True,
     ) -> ProbeReport:
         """Launch command, conduct MCP handshake, and query capabilities."""
         proc = None
@@ -292,6 +491,18 @@ class McpStdioProber:
             min_confidence_threshold=min_confidence_threshold,
         )
 
+        connect_state = _verify_connect_time_state(
+            matcher=self.matcher,
+            tools=tools,
+            match_result=match_result,
+            server_name_hint=server_name_hint,
+            lockfile_path=lockfile_path,
+            server_key=server_key,
+            cwd=cwd,
+            min_truncation=min_truncation,
+            verify_sigstore=verify_sigstore,
+        )
+
         report = ProbeReport(
             server_command=command,
             connection_successful=True,
@@ -300,6 +511,7 @@ class McpStdioProber:
             resources_observed=resources,
             match_result=match_result,
             protocol_version=negotiated_version,
+            **connect_state,
         )
 
         if match_result.matched and match_result.package_name:
@@ -339,6 +551,10 @@ class McpHttpProber:
         timeout: float = 10.0,
         server_name_hint: str | None = None,
         min_confidence_threshold: float = 0.65,
+        lockfile_path: str | Path | None = None,
+        server_key: str | None = None,
+        min_truncation: int = 16,
+        verify_sigstore: bool = True,
     ) -> ProbeReport:
         """Connect to HTTP endpoint, conduct MCP handshake, and query capabilities."""
         req_headers = {
@@ -520,6 +736,18 @@ class McpHttpProber:
             min_confidence_threshold=min_confidence_threshold,
         )
 
+        connect_state = _verify_connect_time_state(
+            matcher=self.matcher,
+            tools=tools,
+            match_result=match_result,
+            server_name_hint=server_name_hint,
+            lockfile_path=lockfile_path,
+            server_key=server_key,
+            cwd=None,
+            min_truncation=min_truncation,
+            verify_sigstore=verify_sigstore,
+        )
+
         return ProbeReport(
             server_command=[url],
             connection_successful=True,
@@ -528,6 +756,7 @@ class McpHttpProber:
             resources_observed=resources,
             match_result=match_result,
             protocol_version=negotiated_version,
+            **connect_state,
         )
 
     def probe_http(self, url: str, headers: dict[str, str] | None = None, timeout: float = 10.0, **kwargs: Any) -> ProbeReport:
@@ -548,6 +777,10 @@ class McpProber:
         timeout: float = 10.0,
         server_name_hint: str | None = None,
         min_confidence_threshold: float = 0.65,
+        lockfile_path: str | Path | None = None,
+        server_key: str | None = None,
+        min_truncation: int = 16,
+        verify_sigstore: bool = True,
     ) -> ProbeReport:
         if isinstance(target, str) and (target.startswith("http://") or target.startswith("https://")):
             prober = McpHttpProber(self.matcher)
@@ -557,6 +790,10 @@ class McpProber:
                 timeout=timeout,
                 server_name_hint=server_name_hint,
                 min_confidence_threshold=min_confidence_threshold,
+                lockfile_path=lockfile_path,
+                server_key=server_key,
+                min_truncation=min_truncation,
+                verify_sigstore=verify_sigstore,
             )
         else:
             cmd = [target] if isinstance(target, str) else target
@@ -567,4 +804,8 @@ class McpProber:
                 timeout=timeout,
                 server_name_hint=server_name_hint,
                 min_confidence_threshold=min_confidence_threshold,
+                lockfile_path=lockfile_path,
+                server_key=server_key,
+                min_truncation=min_truncation,
+                verify_sigstore=verify_sigstore,
             )

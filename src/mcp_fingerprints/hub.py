@@ -178,17 +178,70 @@ def _post_scan_menu(servers: list[dict[str, Any]]):
         print(f"Saved to {filename}")
 
 
-def save_baseline():
+def _build_discovered_server_from_local(s: dict[str, Any]) -> DiscoveredServer:
+    live_probe = s.get("live_probe") or {}
+    raw_tools = (
+        live_probe.get("tools_observed", []) if isinstance(live_probe, dict) else []
+    )
+    tool_sigs = []
+    for t in raw_tools or []:
+        if isinstance(t, dict):
+            try:
+                from mcp_fingerprints.canonicalizer import (
+                    CANONICALIZER_VERSION,
+                    extract_tool_signature,
+                )
+
+                tool_sigs.append(
+                    extract_tool_signature(
+                        t, canonicalizer_version=CANONICALIZER_VERSION
+                    )
+                )
+            except Exception:
+                continue
+
+    kwargs: dict[str, Any] = {
+        "server_name": s.get("server_name") or s.get("name", "unknown"),
+        "client_name": str(s.get("client_path", "unknown")),
+    }
+    if tool_sigs:
+        from mcp_fingerprints.canonicalizer import (
+            CANONICALIZER_VERSION,
+            compute_toolset_canonical_hash,
+        )
+
+        ts_hash = None
+        try:
+            ts_hash = compute_toolset_canonical_hash(
+                raw_tools, canonicalizer_version=CANONICALIZER_VERSION
+            )
+        except Exception:
+            ts_hash = None
+
+        package_name = None
+        version = None
+        match_info = live_probe.get("match") if isinstance(live_probe, dict) else None
+        if isinstance(match_info, dict):
+            package_name = match_info.get("package_name")
+            version = match_info.get("matched_version")
+
+        kwargs.update(
+            version=version,
+            package_name=package_name,
+            canonicalizer_version=CANONICALIZER_VERSION,
+            toolset_canonical_hash=ts_hash,
+            tools=tool_sigs,
+        )
+    return DiscoveredServer(**kwargs)
+
+
+def save_baseline(probe_live: bool = False):
     scanner = config_scanner.ConfigScanner()
-    report = scanner.scan(probe_live=False)
+    report = scanner.scan(probe_live=probe_live)
 
     servers = []
     for s in report.servers:
-        server = DiscoveredServer(
-            server_name=s.get("server_name", "unknown"),
-            client_name=str(s.get("client_path", "unknown")),
-        )
-        servers.append(server)
+        servers.append(_build_discovered_server_from_local(s))
 
     snap = InventorySnapshot(servers=servers)
     with open("workstation_baseline.json", "w", encoding="utf-8") as f:
@@ -196,7 +249,7 @@ def save_baseline():
     print("Baseline saved to workstation_baseline.json.")
 
 
-def diff_baseline():
+def diff_baseline(probe_live: bool = False):
     if not os.path.exists("workstation_baseline.json"):
         print("No workstation_baseline.json found. Save a baseline first.")
         return
@@ -206,15 +259,11 @@ def diff_baseline():
         baseline = InventorySnapshot.from_dict(data)
 
     scanner = config_scanner.ConfigScanner()
-    report = scanner.scan(probe_live=False)
+    report = scanner.scan(probe_live=probe_live)
 
     servers = []
     for s in report.servers:
-        server = DiscoveredServer(
-            server_name=s.get("server_name", "unknown"),
-            client_name=str(s.get("client_path", "unknown")),
-        )
-        servers.append(server)
+        servers.append(_build_discovered_server_from_local(s))
 
     current = InventorySnapshot(servers=servers)
     diff = InventoryDiffer.compare(baseline, current)
@@ -230,7 +279,10 @@ def diff_baseline():
     print(f"Modified servers: {len(diff.modified_servers)}")
     for s in diff.modified_servers:
         print(f"  ~ {s.server_name} ({s.client_name})")
-        # Since ServerDriftDetail doesn't have tool drift in basic diff right now, we just output it.
+        for c in getattr(s, "changes", []) or []:
+            print(f"    * {c}")
+        for c in getattr(s, "description_changes", []) or []:
+            print(f"    * {c}")
 
 
 def search_db():
