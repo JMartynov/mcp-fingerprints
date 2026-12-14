@@ -53,8 +53,8 @@ def normalize_instruction_text(text: str) -> str:
     """Normalize prose for deterministic instruction-surface hashing."""
     if not isinstance(text, str):
         return ""
-    normalized = unicodedata.normalize("NFC", text)
-    normalized = _ZERO_WIDTH_BIDI_RE.sub("", normalized)
+    normalized = _ZERO_WIDTH_BIDI_RE.sub("", text)
+    normalized = unicodedata.normalize("NFC", normalized)
     normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
     return normalized
 
@@ -89,11 +89,29 @@ def extract_structural_schema(schema: Any) -> Any:
                     out["additionalProperties"] = extract_structural_schema(value)
                 else:
                     out["additionalProperties"] = value
-            elif key in ("$defs", "definitions") and isinstance(value, dict):
+            elif (
+                key in ("$defs", "definitions", "patternProperties", "dependentSchemas")
+                and isinstance(value, dict)
+            ):
                 out[key] = {
                     str(k): extract_structural_schema(v)
                     for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
                 }
+            elif key == "prefixItems" and isinstance(value, list):
+                out[key] = [extract_structural_schema(v) for v in value]
+            elif key in (
+                "contains",
+                "propertyNames",
+                "not",
+                "if",
+                "then",
+                "else",
+            ):
+                out[key] = (
+                    extract_structural_schema(value)
+                    if isinstance(value, (dict, list))
+                    else value
+                )
             else:
                 out[key] = value
         return out
@@ -141,6 +159,19 @@ def _collect_schema_prose(node: Any, path: str, out: dict[str, Any]) -> None:
         if isinstance(branches, list):
             for idx, branch in enumerate(branches):
                 _collect_schema_prose(branch, f"{path}.{branch_key}[{idx}]", out)
+    for dict_key in ("$defs", "definitions", "patternProperties", "dependentSchemas"):
+        sub = node.get(dict_key)
+        if isinstance(sub, dict):
+            for key in sorted(sub.keys(), key=lambda x: str(x)):
+                _collect_schema_prose(sub[key], f"{path}.{dict_key}.{key}", out)
+    prefix_items = node.get("prefixItems")
+    if isinstance(prefix_items, list):
+        for idx, item in enumerate(prefix_items):
+            _collect_schema_prose(item, f"{path}.prefixItems[{idx}]", out)
+    for single_key in ("contains", "propertyNames", "not", "if", "then", "else"):
+        sub = node.get(single_key)
+        if isinstance(sub, dict):
+            _collect_schema_prose(sub, f"{path}.{single_key}", out)
 
 
 def collect_instruction_surface(tool_def: dict[str, Any]) -> dict[str, Any]:

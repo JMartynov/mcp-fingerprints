@@ -66,7 +66,7 @@ class DriftAuditReport:
 def load_passports_map(
     source: Path | str | dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Load passports from directory, snapshot gzip, or dictionary into a pkg_name -> dict map."""
+    """Load passports from directory, snapshot, or dictionary into a pkg_name -> dict map."""
     if isinstance(source, dict):
         return source
 
@@ -85,47 +85,27 @@ def load_passports_map(
             if isinstance(data, dict) and data.get("package_name"):
                 result[data["package_name"]] = data
     elif p.is_file():
-        if p.name.endswith(".gz"):
-            import gzip
-
-            with gzip.open(p, "rt", encoding="utf-8") as gz_f:
-                snapshot = json.load(gz_f)
-                if isinstance(snapshot, list):
-                    for pass_data in snapshot:
+        with open(p, "r", encoding="utf-8") as json_f:
+            data = json.load(json_f)
+        if isinstance(data, list):
+            for pass_data in data:
+                if isinstance(pass_data, dict):
+                    pkg = pass_data.get("package_name")
+                    if pkg:
+                        result[pkg] = pass_data
+        elif isinstance(data, dict):
+            if "passports" in data:
+                passports = data["passports"]
+                if isinstance(passports, dict):
+                    result.update(passports)
+                elif isinstance(passports, list):
+                    for pass_data in passports:
                         if isinstance(pass_data, dict):
-                            pkg = pass_data.get("package_name") or pass_data.get("name")
+                            pkg = pass_data.get("package_name")
                             if pkg:
                                 result[pkg] = pass_data
-                elif isinstance(snapshot, dict):
-                    passports = snapshot.get("passports", snapshot)
-                    if isinstance(passports, dict):
-                        result.update(passports)
-                    elif isinstance(passports, list):
-                        for pass_data in passports:
-                            if isinstance(pass_data, dict):
-                                pkg = pass_data.get("package_name") or pass_data.get("name")
-                                if pkg:
-                                    result[pkg] = pass_data
-        else:
-            with open(p, "r", encoding="utf-8") as json_f:
-                data = json.load(json_f)
-                if isinstance(data, list):
-                    for pass_data in data:
-                        pkg = pass_data.get("package_name")
-                        if pkg:
-                            result[pkg] = pass_data
-                elif isinstance(data, dict):
-                    if "passports" in data:
-                        passports = data["passports"]
-                        if isinstance(passports, dict):
-                            result.update(passports)
-                        elif isinstance(passports, list):
-                            for pass_data in passports:
-                                pkg = pass_data.get("package_name")
-                                if pkg:
-                                    result[pkg] = pass_data
-                    elif data.get("package_name"):
-                        result[data["package_name"]] = data
+            elif data.get("package_name"):
+                result[data["package_name"]] = data
 
     return result
 
@@ -154,13 +134,13 @@ def compare_passports_for_drift(
 
         old_versions = {
             v.get("version"): v
-            for v in old_passport.get("versions", [])
-            if v.get("version")
+            for v in (old_passport.get("versions") or [])
+            if isinstance(v, dict) and v.get("version")
         }
         new_versions = {
             v.get("version"): v
-            for v in new_passport.get("versions", [])
-            if v.get("version")
+            for v in (new_passport.get("versions") or [])
+            if isinstance(v, dict) and v.get("version")
         }
 
         pkg_has_drift = False
@@ -203,12 +183,12 @@ def compare_passports_for_drift(
                 # Check individual tool signatures
                 old_tools_by_name = {
                     t.get("name"): t
-                    for t in old_v.get("tool_signatures", [])
+                    for t in (old_v.get("tool_signatures") or [])
                     if isinstance(t, dict) and t.get("name")
                 }
                 new_tools_by_name = {
                     t.get("name"): t
-                    for t in new_v.get("tool_signatures", [])
+                    for t in (new_v.get("tool_signatures") or [])
                     if isinstance(t, dict) and t.get("name")
                 }
                 old_tool_names = set(old_tools_by_name.keys())
@@ -372,12 +352,7 @@ def dispatch_drift_webhook(
     timeout: float = 5.0,
 ) -> bool:
     """Dispatch drift audit notification payload to a configured webhook (Slack, Discord, generic)."""
-    target_url = (
-        webhook_url
-        or os.environ.get("DRIFT_WEBHOOK_URL")
-        or os.environ.get("WEBHOOK_URL")
-        or os.environ.get("SLACK_WEBHOOK_URL")
-    )
+    target_url = webhook_url or os.environ.get("DRIFT_WEBHOOK_URL")
     if not target_url:
         logger.info("No webhook URL configured; skipping notification dispatch.")
         return False
@@ -398,10 +373,7 @@ def dispatch_drift_webhook(
         req = urllib.request.Request(
             target_url,
             data=data,
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": "MCP-Passport-DriftDetector/1.0",
-            },
+            headers={"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status in (200, 204)

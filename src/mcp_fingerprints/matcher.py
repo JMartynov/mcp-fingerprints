@@ -181,7 +181,8 @@ class FingerprintMatcher:
             schema_drift: list[str] = []
             if verify_descriptions:
                 description_drift, schema_drift = self._compute_tool_drift(
-                    best_ver.tool_signatures, obs_sigs_for_cmp
+                    getattr(best_ver, "tool_signatures", ()),
+                    obs_sigs_for_cmp,
                 )
 
             pkg_spec = self._packages.get(best_pkg_name)
@@ -258,7 +259,8 @@ class FingerprintMatcher:
                             else _v1_sigs()
                         )
                         description_drift, schema_drift = self._compute_tool_drift(
-                            ver_sig.tool_signatures, obs_sigs_cmp
+                            getattr(ver_sig, "tool_signatures", ()),
+                            obs_sigs_cmp,
                         )
                     best_match = FingerprintMatchResult(
                         matched=composite_score >= min_confidence_threshold,
@@ -300,20 +302,27 @@ class FingerprintMatcher:
     ) -> tuple[list[str], list[str]]:
         description_drift: list[str] = []
         schema_drift: list[str] = []
-        known_by_name = {t.name: t for t in known_sigs}
+        known_by_name = {
+            getattr(t, "name", ""): t for t in (known_sigs or ())
+        }
         for obs_sig in observed_sigs:
             known = known_by_name.get(obs_sig.name)
             if known is None:
                 continue
-            if known.description_hash != obs_sig.description_hash and (
-                known.description_hash is not None
-                or obs_sig.description_hash is not None
+            known_desc_hash = getattr(known, "description_hash", None)
+            obs_desc_hash = getattr(obs_sig, "description_hash", None)
+            if (
+                known_desc_hash is not None
+                and obs_desc_hash is not None
+                and known_desc_hash != obs_desc_hash
             ):
                 description_drift.append(obs_sig.name)
+            known_canonical_hash = getattr(known, "canonical_hash", None)
+            obs_canonical_hash = getattr(obs_sig, "canonical_hash", None)
             if (
-                known.canonical_hash != obs_sig.canonical_hash
-                and known.canonical_hash
-                and obs_sig.canonical_hash
+                known_canonical_hash
+                and obs_canonical_hash
+                and known_canonical_hash != obs_canonical_hash
             ):
                 schema_drift.append(obs_sig.name)
         return description_drift, schema_drift
