@@ -153,8 +153,9 @@ def test_legacy_passports_default_canonicalizer_version_1x() -> None:
     passport_path = Path("data/fingerprints/mcp-remote.json")
     raw = json.loads(passport_path.read_text(encoding="utf-8"))
     spec = ServerPackageSpec.from_dict(raw)
-    assert spec.versions[0].canonicalizer_version == "1.x"
-    assert spec.versions[0].tool_signatures[0].canonicalizer_version == "1.x"
+    ver_with_tools = next(v for v in spec.versions if v.tool_signatures)
+    assert ver_with_tools.canonicalizer_version == "1.x"
+    assert ver_with_tools.tool_signatures[0].canonicalizer_version == "1.x"
 
 
 def test_canonical_hash_ignores_all_prose_including_nested() -> None:
