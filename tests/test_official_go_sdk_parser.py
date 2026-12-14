@@ -55,9 +55,9 @@ def test_omitted_description_matches_explicit_empty_description_metadata():
     assert omitted_signature.description == explicit_signature.description == ""
     assert (
         omitted_signature.description_hash
-        is explicit_signature.description_hash
-        is None
+        == explicit_signature.description_hash
     )
+    assert omitted_signature.description_hash is not None
     assert omitted_tool == explicit_tool
 
 

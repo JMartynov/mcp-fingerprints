@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import difflib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,8 @@ class DiscoveredServer:
     env: dict[str, str] = field(default_factory=dict)
     url: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
+    canonicalizer_version: str = "2.0.0"
+    trust_source: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -36,6 +39,8 @@ class DiscoveredServer:
             "env": self.env,
             "url": self.url,
             "headers": self.headers,
+            "canonicalizer_version": self.canonicalizer_version,
+            "trust_source": self.trust_source,
         }
 
     @classmethod
@@ -53,6 +58,8 @@ class DiscoveredServer:
             env=data.get("env", {}),
             url=data.get("url"),
             headers=data.get("headers", {}),
+            canonicalizer_version=str(data.get("canonicalizer_version") or "1.x"),
+            trust_source=data.get("trust_source"),
         )
 
 
@@ -65,6 +72,8 @@ class ServerDriftDetail:
     old_hash: str | None
     new_hash: str | None
     changes: list[str] = field(default_factory=list)
+    description_changes: list[str] = field(default_factory=list)
+    skipped_version_mismatch: bool = False
 
     @property
     def has_drift(self) -> bool:
@@ -72,13 +81,16 @@ class ServerDriftDetail:
             self.old_version != self.new_version
             or self.old_hash != self.new_hash
             or self.changes
+            or self.description_changes
         )
 
 
 @dataclass
 class InventorySnapshot:
     snapshot_version: str = "1.0.0"
-    timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
+    timestamp: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
     host_identifier: str = "local"
     servers: list[DiscoveredServer] = field(default_factory=list)
 
@@ -95,7 +107,9 @@ class InventorySnapshot:
         servers = [DiscoveredServer.from_dict(s) for s in data.get("servers", [])]
         return cls(
             snapshot_version=data.get("snapshot_version", "1.0.0"),
-            timestamp=data.get("timestamp", datetime.now().isoformat()),
+            timestamp=data.get(
+                "timestamp", datetime.now(timezone.utc).isoformat()
+            ),
             host_identifier=data.get("host_identifier", "local"),
             servers=servers,
         )
@@ -162,40 +176,124 @@ class InventoryDiffer:
     @staticmethod
     def _compare_server(old: DiscoveredServer, new: DiscoveredServer) -> ServerDriftDetail:
         changes = []
-        
-        # Tools comparison
+        description_changes = []
+        skipped_version_mismatch = False
+
         old_tools = {t.name: t for t in old.tools}
         new_tools = {t.name: t for t in new.tools}
 
         for t_name, t_new in new_tools.items():
             if t_name not in old_tools:
                 changes.append(f"Tool '{t_name}' added")
-            else:
-                t_old = old_tools[t_name]
-                if t_old.canonical_hash != t_new.canonical_hash:
-                    # Deep comparison
-                    if t_old.description != t_new.description:
-                        changes.append(f"Tool '{t_name}': Description changed")
-                    
-                    old_props = set(t_old.property_keys)
-                    new_props = set(t_new.property_keys)
-                    
-                    for prop in new_props - old_props:
-                        prop_type = t_new.parameter_types.get(prop, 'unknown')
-                        req = 'required' if prop in t_new.required_keys else 'optional'
-                        changes.append(f"Tool '{t_name}': Parameter '{prop}' added (type: {prop_type}, {req})")
-                    for prop in old_props - new_props:
-                        changes.append(f"Tool '{t_name}': Parameter '{prop}' removed")
+                continue
 
-                    # Param type changes
-                    for prop in new_props.intersection(old_props):
-                        if t_old.parameter_types.get(prop) != t_new.parameter_types.get(prop):
-                            changes.append(f"Tool '{t_name}': Parameter '{prop}' type changed from {t_old.parameter_types.get(prop)} to {t_new.parameter_types.get(prop)}")
-                        
-                        old_req = prop in t_old.required_keys
-                        new_req = prop in t_new.required_keys
-                        if old_req != new_req:
-                            changes.append(f"Tool '{t_name}': Parameter '{prop}' required status changed from {old_req} to {new_req}")
+            t_old = old_tools[t_name]
+            t_old_cv = (
+                getattr(t_old, "canonicalizer_version", None)
+                or getattr(old, "canonicalizer_version", "1.x")
+                or "1.x"
+            )
+            t_new_cv = (
+                getattr(t_new, "canonicalizer_version", None)
+                or getattr(new, "canonicalizer_version", "1.x")
+                or "1.x"
+            )
+            same_family = str(t_old_cv).split(".")[0] == str(t_new_cv).split(".")[0]
+
+            if not same_family:
+                skipped_version_mismatch = True
+                if t_old.description != t_new.description:
+                    changes.append(
+                        f"Tool '{t_name}': Description changed (cross-canonicalizer version)"
+                    )
+                    description_changes.append(
+                        f"Tool '{t_name}': Description changed (cross-canonicalizer version)"
+                    )
+                old_props = set(t_old.property_keys)
+                new_props = set(t_new.property_keys)
+                for prop in new_props - old_props:
+                    prop_type = t_new.parameter_types.get(prop, "unknown")
+                    req = "required" if prop in t_new.required_keys else "optional"
+                    changes.append(
+                        f"Tool '{t_name}': Parameter '{prop}' added (type: {prop_type}, {req})"
+                    )
+                for prop in old_props - new_props:
+                    changes.append(f"Tool '{t_name}': Parameter '{prop}' removed")
+                for prop in new_props.intersection(old_props):
+                    if t_old.parameter_types.get(prop) != t_new.parameter_types.get(prop):
+                        changes.append(
+                            f"Tool '{t_name}': Parameter '{prop}' type changed from "
+                            f"{t_old.parameter_types.get(prop)} to {t_new.parameter_types.get(prop)}"
+                        )
+                    old_req = prop in t_old.required_keys
+                    new_req = prop in t_new.required_keys
+                    if old_req != new_req:
+                        changes.append(
+                            f"Tool '{t_name}': Parameter '{prop}' required status changed "
+                            f"from {old_req} to {new_req}"
+                        )
+                continue
+
+            # Description / instruction surface drift (un-nested from canonical_hash check)
+            if (t_old.description_hash != t_new.description_hash) or (
+                t_old.description != t_new.description
+            ):
+                if t_old.description != t_new.description:
+                    diff_lines = list(
+                        difflib.unified_diff(
+                            (t_old.description or "").splitlines(),
+                            (t_new.description or "").splitlines(),
+                            fromfile=f"{t_name}:old.description",
+                            tofile=f"{t_name}:new.description",
+                            lineterm="",
+                        )
+                    )
+                    description_changes.append(
+                        f"Tool '{t_name}': Description changed\n" + "\n".join(diff_lines)
+                    )
+                else:
+                    description_changes.append(
+                        f"Tool '{t_name}': Nested instruction surface changed (description_hash differ)"
+                    )
+                changes.append(
+                    f"Tool '{t_name}': Description/instruction surface changed"
+                )
+
+            if t_old.annotations != t_new.annotations:
+                changed_keys = sorted(
+                    k
+                    for k in (set(t_old.annotations) | set(t_new.annotations))
+                    if t_old.annotations.get(k) != t_new.annotations.get(k)
+                )
+                changes.append(
+                    f"Tool '{t_name}': Annotations changed "
+                    f"({', '.join(changed_keys) or 'differences'})"
+                )
+
+            if t_old.canonical_hash != t_new.canonical_hash:
+                old_props = set(t_old.property_keys)
+                new_props = set(t_new.property_keys)
+                for prop in new_props - old_props:
+                    prop_type = t_new.parameter_types.get(prop, "unknown")
+                    req = "required" if prop in t_new.required_keys else "optional"
+                    changes.append(
+                        f"Tool '{t_name}': Parameter '{prop}' added (type: {prop_type}, {req})"
+                    )
+                for prop in old_props - new_props:
+                    changes.append(f"Tool '{t_name}': Parameter '{prop}' removed")
+                for prop in new_props.intersection(old_props):
+                    if t_old.parameter_types.get(prop) != t_new.parameter_types.get(prop):
+                        changes.append(
+                            f"Tool '{t_name}': Parameter '{prop}' type changed from "
+                            f"{t_old.parameter_types.get(prop)} to {t_new.parameter_types.get(prop)}"
+                        )
+                    old_req = prop in t_old.required_keys
+                    new_req = prop in t_new.required_keys
+                    if old_req != new_req:
+                        changes.append(
+                            f"Tool '{t_name}': Parameter '{prop}' required status changed "
+                            f"from {old_req} to {new_req}"
+                        )
 
         for t_name in old_tools:
             if t_name not in new_tools:
@@ -209,6 +307,8 @@ class InventoryDiffer:
             old_hash=old.toolset_canonical_hash,
             new_hash=new.toolset_canonical_hash,
             changes=changes,
+            description_changes=description_changes,
+            skipped_version_mismatch=skipped_version_mismatch,
         )
 
 

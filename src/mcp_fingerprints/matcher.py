@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from mcp_fingerprints.canonicalizer import (
+    CANONICALIZER_VERSION,
+    LEGACY_CANONICALIZER_VERSION,
     compute_toolset_canonical_hash,
     extract_tool_signature,
 )
@@ -18,6 +20,7 @@ from mcp_fingerprints.index import FingerprintFastIndex
 from mcp_fingerprints.models import (
     FingerprintMatchResult,
     ServerPackageSpec,
+    ToolContractSignature,
     VersionFingerprint,
 )
 
@@ -77,6 +80,7 @@ class FingerprintMatcher:
         resources: list[dict[str, Any]] | None = None,
         server_name_hint: str | None = None,
         min_confidence_threshold: float = 0.65,
+        verify_descriptions: bool = True,
     ) -> FingerprintMatchResult:
         """Match observed tools/prompts/resources against the fingerprint knowledge base.
 
@@ -92,11 +96,24 @@ class FingerprintMatcher:
                 match_layer="NONE",
             )
 
-        observed_tool_sigs = tuple(
-            sorted((extract_tool_signature(t) for t in tools), key=lambda x: x.name)
+        observed_tool_sigs_v2 = tuple(
+            sorted(
+                (
+                    extract_tool_signature(
+                        t, canonicalizer_version=CANONICALIZER_VERSION
+                    )
+                    for t in tools
+                ),
+                key=lambda x: x.name,
+            )
         )
-        observed_toolset_hash = compute_toolset_canonical_hash(tools)
-        observed_tool_names = [t.name for t in observed_tool_sigs]
+        observed_toolset_hash_v2 = compute_toolset_canonical_hash(
+            tools, canonicalizer_version=CANONICALIZER_VERSION
+        )
+        observed_tool_names = [t.name for t in observed_tool_sigs_v2]
+
+        observed_tool_sigs_v1: tuple[ToolContractSignature, ...] | None = None
+        observed_toolset_hash_v1: str | None = None
 
         observed_prompt_names = tuple(
             p.get("name", "") for p in prompts or [] if isinstance(p, dict)
@@ -105,18 +122,67 @@ class FingerprintMatcher:
             r.get("uriTemplate") or r.get("uri", "") for r in resources or [] if isinstance(r, dict)
         )
 
+        def _v1_sigs() -> tuple[ToolContractSignature, ...]:
+            nonlocal observed_tool_sigs_v1
+            if observed_tool_sigs_v1 is None:
+                observed_tool_sigs_v1 = tuple(
+                    sorted(
+                        (
+                            extract_tool_signature(
+                                t,
+                                canonicalizer_version=LEGACY_CANONICALIZER_VERSION,
+                            )
+                            for t in tools
+                        ),
+                        key=lambda x: x.name,
+                    )
+                )
+            return observed_tool_sigs_v1
+
+        def _pick_candidates(cands, major: str):
+            out = []
+            for pkg_name, ver in cands:
+                cv = str(getattr(ver, "canonicalizer_version", "1.x") or "1.x")
+                if cv.split(".")[0] == major:
+                    out.append((pkg_name, ver))
+            return out
+
         # ---------------------------------------------------------------------
         # LAYER 1: Exact Canonical Toolset Hash Match (Fast-Path)
         # ---------------------------------------------------------------------
-        if observed_toolset_hash in self._by_toolset_hash:
-            candidates = self._by_toolset_hash[observed_toolset_hash]
-            best_pkg_name, best_ver = candidates[0]
+        candidates_v2 = _pick_candidates(
+            self._by_toolset_hash.get(observed_toolset_hash_v2, []), "2"
+        )
+        candidates_v1 = []
+        if not candidates_v2:
+            observed_toolset_hash_v1 = compute_toolset_canonical_hash(
+                tools, canonicalizer_version=LEGACY_CANONICALIZER_VERSION
+            )
+            candidates_v1 = _pick_candidates(
+                self._by_toolset_hash.get(observed_toolset_hash_v1, []), "1"
+            )
+
+        layer1_candidates = candidates_v2 or candidates_v1
+        if layer1_candidates:
+            best_pkg_name, best_ver = layer1_candidates[0]
             if server_name_hint:
-                # If multiple packages share the identical hash, pick matching hint
-                for pkg_name, ver in candidates:
+                for pkg_name, ver in layer1_candidates:
                     if server_name_hint.lower() in pkg_name.lower():
                         best_pkg_name, best_ver = pkg_name, ver
                         break
+
+            matched_cv = str(getattr(best_ver, "canonicalizer_version", "1.x") or "1.x")
+            obs_sigs_for_cmp = (
+                observed_tool_sigs_v2
+                if matched_cv.startswith("2.")
+                else _v1_sigs()
+            )
+            description_drift: list[str] = []
+            schema_drift: list[str] = []
+            if verify_descriptions:
+                description_drift, schema_drift = self._compute_tool_drift(
+                    best_ver.tool_signatures, obs_sigs_for_cmp
+                )
 
             pkg_spec = self._packages.get(best_pkg_name)
             return FingerprintMatchResult(
@@ -129,8 +195,12 @@ class FingerprintMatcher:
                 layer1_exact_match=True,
                 layer2_topology_score=1.0,
                 layer3_capability_score=1.0,
-                matched_tool_count=len(observed_tool_sigs),
-                total_observed_tools=len(observed_tool_sigs),
+                matched_tool_count=len(obs_sigs_for_cmp),
+                total_observed_tools=len(obs_sigs_for_cmp),
+                matched_canonicalizer_version=matched_cv,
+                description_drift_tools=description_drift,
+                schema_drift_tools=schema_drift,
+                trust_source="passport",
             )
 
         # ---------------------------------------------------------------------
@@ -160,7 +230,7 @@ class FingerprintMatcher:
             pkg_spec = self._packages[p_name]
             for ver_sig in pkg_spec.versions:
                 topo_score, unmatched_obs, missing_known = compute_version_topology_similarity(
-                    observed_tools=observed_tool_sigs,
+                    observed_tools=observed_tool_sigs_v2,
                     known_version=ver_sig,
                 )
 
@@ -176,6 +246,20 @@ class FingerprintMatcher:
                 if composite_score > highest_score:
                     highest_score = composite_score
                     matched_count = len(observed_tool_names) - len(unmatched_obs)
+                    matched_cv = str(
+                        getattr(ver_sig, "canonicalizer_version", "1.x") or "1.x"
+                    )
+                    description_drift = []
+                    schema_drift = []
+                    if verify_descriptions:
+                        obs_sigs_cmp = (
+                            observed_tool_sigs_v2
+                            if matched_cv.startswith("2.")
+                            else _v1_sigs()
+                        )
+                        description_drift, schema_drift = self._compute_tool_drift(
+                            ver_sig.tool_signatures, obs_sigs_cmp
+                        )
                     best_match = FingerprintMatchResult(
                         matched=composite_score >= min_confidence_threshold,
                         package_name=p_name,
@@ -189,9 +273,13 @@ class FingerprintMatcher:
                         layer2_topology_score=topo_score,
                         layer3_capability_score=cap_score,
                         matched_tool_count=max(0, matched_count),
-                        total_observed_tools=len(observed_tool_sigs),
+                        total_observed_tools=len(observed_tool_sigs_v2),
                         unmatched_observed_tools=unmatched_obs,
                         missing_expected_tools=missing_known,
+                        matched_canonicalizer_version=matched_cv,
+                        description_drift_tools=description_drift,
+                        schema_drift_tools=schema_drift,
+                        trust_source="passport",
                     )
 
         if best_match and best_match.confidence_score >= min_confidence_threshold:
@@ -201,6 +289,31 @@ class FingerprintMatcher:
             matched=False,
             confidence_score=highest_score,
             match_layer="NONE",
-            total_observed_tools=len(observed_tool_sigs),
+            total_observed_tools=len(observed_tool_sigs_v2),
             unmatched_observed_tools=observed_tool_names,
         )
+
+    @staticmethod
+    def _compute_tool_drift(
+        known_sigs: tuple[ToolContractSignature, ...],
+        observed_sigs: tuple[ToolContractSignature, ...],
+    ) -> tuple[list[str], list[str]]:
+        description_drift: list[str] = []
+        schema_drift: list[str] = []
+        known_by_name = {t.name: t for t in known_sigs}
+        for obs_sig in observed_sigs:
+            known = known_by_name.get(obs_sig.name)
+            if known is None:
+                continue
+            if known.description_hash != obs_sig.description_hash and (
+                known.description_hash is not None
+                or obs_sig.description_hash is not None
+            ):
+                description_drift.append(obs_sig.name)
+            if (
+                known.canonical_hash != obs_sig.canonical_hash
+                and known.canonical_hash
+                and obs_sig.canonical_hash
+            ):
+                schema_drift.append(obs_sig.name)
+        return description_drift, schema_drift

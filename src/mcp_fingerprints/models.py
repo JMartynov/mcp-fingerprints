@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re as _re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 TransportType = Literal["stdio", "sse", "streamable-http", "websocket"]
@@ -125,6 +125,7 @@ class ToolContractSignature:
     description_hash: str | None = None
     parameters: tuple[ParameterMetadata, ...] = ()
     annotations: dict[str, bool] = field(default_factory=dict)
+    canonicalizer_version: str = "1.x"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -140,6 +141,7 @@ class ToolContractSignature:
             "description_hash": self.description_hash,
             "parameters": [p.to_dict() for p in self.parameters],
             "annotations": self.annotations,
+            "canonicalizer_version": self.canonicalizer_version,
         }
 
     @classmethod
@@ -220,8 +222,170 @@ class ToolContractSignature:
             description_hash=data.get("description_hash"),
             parameters=tuple(parameters),
             annotations=annotations,
+            canonicalizer_version=str(data.get("canonicalizer_version") or "1.x"),
         )
 
+
+
+_TOOL_SIG_KEY_ALIASES = (
+    "tool_signatures",
+    "toolSignatures",
+    "tool_contracts",
+    "toolContracts",
+    "tool_sigs",
+    "toolSigs",
+    "tool_definitions",
+    "toolDefinitions",
+    "tools",
+    "signatures",
+    "contracts",
+    "functions",
+)
+
+_TOOL_SIG_EXCLUDED_KEYS = frozenset(
+    {
+        "prompt_signatures",
+        "promptSignatures",
+        "resource_signatures",
+        "resourceSignatures",
+        "capabilities",
+        "dependencies",
+        "connections",
+        "headers_schema",
+        "headersSchema",
+        "versions",
+        "keywords",
+        "aliases",
+        "sources_merged",
+        "dist_tags",
+    }
+)
+
+
+def _looks_like_tool_signature(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    if not any(k in item for k in ("name", "tool_name", "toolName")):
+        return False
+    return any(
+        k in item
+        for k in (
+            "canonical_hash",
+            "canonicalHash",
+            "description_hash",
+            "descriptionHash",
+            "inputSchema",
+            "input_schema",
+            "description",
+            "parameters",
+            "property_keys",
+        )
+    )
+
+
+def _deep_find_tool_signatures(node: Any) -> Any:
+    """Breadth-first search a nested structure for a container that holds tool signatures."""
+    from collections import deque
+
+    queue: deque[tuple[Any, int]] = deque([(node, 0)])
+    seen: set[int] = set()
+    loose: Any = None
+    while queue:
+        cur, depth = queue.popleft()
+        if depth > 8 or id(cur) in seen:
+            continue
+        seen.add(id(cur))
+        if isinstance(cur, (list, tuple)) and len(cur) > 0:
+            dicts = [x for x in cur if isinstance(x, dict)]
+            if dicts:
+                if all(_looks_like_tool_signature(x) for x in dicts):
+                    return cur
+                if loose is None and all(
+                    isinstance(x, dict)
+                    and any(k in x for k in ("name", "tool_name", "toolName"))
+                    for x in dicts
+                ):
+                    loose = cur
+        if isinstance(cur, dict):
+            for key in _TOOL_SIG_KEY_ALIASES:
+                val = cur.get(key)
+                if isinstance(val, (list, tuple)) and len(val) > 0:
+                    dicts = [x for x in val if isinstance(x, dict)]
+                    if dicts and all(_looks_like_tool_signature(x) for x in dicts):
+                        return val
+                elif isinstance(val, dict) and len(val) > 0:
+                    vals = list(val.values())
+                    if all(_looks_like_tool_signature(v) for v in vals):
+                        return val
+            for k, v in cur.items():
+                if str(k) in _TOOL_SIG_EXCLUDED_KEYS:
+                    continue
+                if isinstance(v, (dict, list, tuple)):
+                    queue.append((v, depth + 1))
+        elif isinstance(cur, (list, tuple)):
+            for item in cur:
+                if isinstance(item, (dict, list, tuple)):
+                    queue.append((item, depth + 1))
+    return loose
+
+
+def _extract_raw_tool_signatures(data: dict[str, Any]) -> Any:
+    """Locate the raw tool-signature payload on a version dict (supports legacy key aliases)."""
+    for key in _TOOL_SIG_KEY_ALIASES:
+        candidate = data.get(key)
+        if isinstance(candidate, (list, tuple, dict)) and len(candidate) > 0:
+            return candidate
+    for wrapper_key in ("signature", "fingerprint", "meta", "metadata"):
+        nested = data.get(wrapper_key)
+        if isinstance(nested, dict):
+            for key in _TOOL_SIG_KEY_ALIASES:
+                candidate = nested.get(key)
+                if isinstance(candidate, (list, tuple, dict)) and len(candidate) > 0:
+                    return candidate
+    deep = _deep_find_tool_signatures(data)
+    if deep is not None:
+        return deep
+    raw = data.get("tool_signatures")
+    return raw if raw is not None else ()
+
+
+def _coerce_tool_signatures(raw: Any) -> tuple[ToolContractSignature, ...]:
+    """Convert raw signature entries (dicts, ToolContractSignature, or raw tool defs) to signatures."""
+    if isinstance(raw, dict):
+        raw = [
+            {"name": str(k), **(v if isinstance(v, dict) else {})}
+            for k, v in raw.items()
+        ]
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    sigs: list[ToolContractSignature] = []
+    for item in raw:
+        if isinstance(item, ToolContractSignature):
+            sigs.append(item)
+        elif isinstance(item, dict):
+            has_raw_schema = any(
+                key in item for key in ("inputSchema", "input_schema", "parameters")
+            )
+            if "canonical_hash" in item or not has_raw_schema:
+                sigs.append(ToolContractSignature.from_dict(item))
+            else:
+                try:
+                    from mcp_fingerprints.canonicalizer import (
+                        LEGACY_CANONICALIZER_VERSION,
+                        extract_tool_signature,
+                    )
+
+                    sigs.append(
+                        extract_tool_signature(
+                            item,
+                            canonicalizer_version=LEGACY_CANONICALIZER_VERSION,
+                        )
+                    )
+                except (KeyError, TypeError, ValueError):
+                    sigs.append(ToolContractSignature.from_dict(item))
+        elif isinstance(item, str) and item.strip():
+            sigs.append(ToolContractSignature(name=item.strip(), canonical_hash=""))
+    return tuple(sigs)
 
 
 @dataclass(frozen=True)
@@ -315,6 +479,8 @@ class VersionFingerprint:
     required_env_vars: tuple[str, ...] = ()
     commit_sha: str | None = None
     sigstore: dict[str, Any] | None = None
+    canonicalizer_version: str = "1.x"
+    toolset_description_hash: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -331,6 +497,8 @@ class VersionFingerprint:
             "required_env_vars": list(self.required_env_vars),
             "commit_sha": self.commit_sha,
             "sigstore": self.sigstore,
+            "canonicalizer_version": self.canonicalizer_version,
+            "toolset_description_hash": self.toolset_description_hash,
             "tool_signatures": [t.to_dict() for t in self.tool_signatures],
             "prompt_signatures": [p.to_dict() for p in self.prompt_signatures],
             "resource_signatures": [r.to_dict() for r in self.resource_signatures],
@@ -361,8 +529,10 @@ class VersionFingerprint:
             required_env_vars=env_vars,
             commit_sha=commit_sha,
             sigstore=sigstore,
-            tool_signatures=tuple(
-                ToolContractSignature.from_dict(t) for t in data.get("tool_signatures", ())
+            canonicalizer_version=str(data.get("canonicalizer_version") or "1.x"),
+            toolset_description_hash=data.get("toolset_description_hash"),
+            tool_signatures=_coerce_tool_signatures(
+                _extract_raw_tool_signatures(data)
             ),
             prompt_signatures=tuple(
                 PromptSignature.from_dict(p) for p in data.get("prompt_signatures", ())
@@ -436,6 +606,22 @@ class ServerPackageSpec:
         commit_sha = str(raw_commit) if raw_commit is not None else None
         raw_sigstore = data.get("sigstore")
         sigstore = dict(raw_sigstore) if isinstance(raw_sigstore, dict) else None
+
+        raw_versions = tuple(
+            VersionFingerprint.from_dict(v) for v in data.get("versions", ())
+        )
+        package_level_tool_sigs = _coerce_tool_signatures(
+            _extract_raw_tool_signatures(
+                {k: v for k, v in data.items() if k != "versions"}
+            )
+        )
+        if package_level_tool_sigs:
+            raw_versions = tuple(
+                v
+                if v.tool_signatures
+                else replace(v, tool_signatures=package_level_tool_sigs)
+                for v in raw_versions
+            )
         return cls(
             package_name=data["package_name"],
             purl=data["purl"],
@@ -450,7 +636,7 @@ class ServerPackageSpec:
             aliases=tuple(data.get("aliases", ())),
             sources_merged=tuple(data.get("sources_merged", ())),
             dist_tags=data.get("dist_tags", {}),
-            versions=tuple(VersionFingerprint.from_dict(v) for v in data.get("versions", ())),
+            versions=raw_versions,
             transport=data.get("transport", "stdio"),
             remote_endpoint=data.get("remote_endpoint"),
             auth_type=data.get("auth_type", "none"),
@@ -480,6 +666,10 @@ class FingerprintMatchResult:
     total_observed_tools: int = 0
     unmatched_observed_tools: list[str] = field(default_factory=list)
     missing_expected_tools: list[str] = field(default_factory=list)
+    matched_canonicalizer_version: str = "1.x"
+    description_drift_tools: list[str] = field(default_factory=list)
+    schema_drift_tools: list[str] = field(default_factory=list)
+    trust_source: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -496,4 +686,8 @@ class FingerprintMatchResult:
             "total_observed_tools": self.total_observed_tools,
             "unmatched_observed_tools": self.unmatched_observed_tools,
             "missing_expected_tools": self.missing_expected_tools,
+            "matched_canonicalizer_version": self.matched_canonicalizer_version,
+            "description_drift_tools": self.description_drift_tools,
+            "schema_drift_tools": self.schema_drift_tools,
+            "trust_source": self.trust_source,
         }

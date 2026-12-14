@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +20,7 @@ class TamperIncident:
 
     package_name: str
     version: str
-    incident_type: str  # "hash_tamper", "tool_added", "tool_removed"
+    incident_type: str  # "hash_tamper", "description_tamper", "annotation_tamper", "tool_added", "tool_removed"
     severity: str  # "critical", "high", "medium", "low"
     details: str
     old_hash: str | None = None
@@ -78,11 +79,11 @@ def load_passports_map(
                 continue
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
-                pkg = data.get("package_name")
-                if pkg:
-                    result[pkg] = data
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("Skipping unreadable passport file %s: %s", f, exc)
                 continue
+            if isinstance(data, dict) and data.get("package_name"):
+                result[data["package_name"]] = data
     elif p.is_file():
         if p.name.endswith(".gz"):
             import gzip
@@ -169,38 +170,49 @@ def compare_passports_for_drift(
             if ver in old_versions:
                 old_v = old_versions[ver]
 
+                old_cv = str(old_v.get("canonicalizer_version") or "1.x")
+                new_cv = str(new_v.get("canonicalizer_version") or "1.x")
+                same_family = old_cv.split(".")[0] == new_cv.split(".")[0]
+
                 old_hash = old_v.get("toolset_canonical_hash")
                 new_hash = new_v.get("toolset_canonical_hash")
 
-                # Canonical hash drift check
+                # Canonical hash drift check (only comparable within same canonicalizer family).
+                # Ignore harmless transitions from empty hash to populated hash during initial enrichment.
                 empty_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-                if old_hash and new_hash and old_hash != new_hash:
-                    # Ignore harmless transitions from empty hash to populated hash during initial enrichment
-                    if old_hash != empty_hash:
-                        incidents.append(
-                            TamperIncident(
-                                package_name=pkg_name,
-                                version=ver,
-                                incident_type="hash_tamper",
-                                severity="critical",
-                                details=f"Canonical toolset hash altered for version {ver} without version bump.",
-                                old_hash=old_hash,
-                                new_hash=new_hash,
-                            )
+                if (
+                    same_family
+                    and old_hash
+                    and new_hash
+                    and old_hash != new_hash
+                    and old_hash != empty_hash
+                ):
+                    incidents.append(
+                        TamperIncident(
+                            package_name=pkg_name,
+                            version=ver,
+                            incident_type="hash_tamper",
+                            severity="critical",
+                            details=f"Canonical toolset hash altered for version {ver} without version bump.",
+                            old_hash=old_hash,
+                            new_hash=new_hash,
                         )
-                        pkg_has_drift = True
+                    )
+                    pkg_has_drift = True
 
                 # Check individual tool signatures
-                old_tool_names = {
-                    t.get("name")
+                old_tools_by_name = {
+                    t.get("name"): t
                     for t in old_v.get("tool_signatures", [])
-                    if t.get("name")
+                    if isinstance(t, dict) and t.get("name")
                 }
-                new_tool_names = {
-                    t.get("name")
+                new_tools_by_name = {
+                    t.get("name"): t
                     for t in new_v.get("tool_signatures", [])
-                    if t.get("name")
+                    if isinstance(t, dict) and t.get("name")
                 }
+                old_tool_names = set(old_tools_by_name.keys())
+                new_tool_names = set(new_tools_by_name.keys())
 
                 added_tools = new_tool_names - old_tool_names
                 removed_tools = old_tool_names - new_tool_names
@@ -212,8 +224,8 @@ def compare_passports_for_drift(
                             version=ver,
                             incident_type="tool_added",
                             severity="high",
-                            details=f"Silent addition of tools {sorted(list(added_tools))} on version {ver}.",
-                            affected_tools=sorted(list(added_tools)),
+                            details=f"Silent addition of tools {sorted(added_tools)} on version {ver}.",
+                            affected_tools=sorted(added_tools),
                         )
                     )
                     pkg_has_drift = True
@@ -225,11 +237,66 @@ def compare_passports_for_drift(
                             version=ver,
                             incident_type="tool_removed",
                             severity="medium",
-                            details=f"Silent removal of tools {sorted(list(removed_tools))} on version {ver}.",
-                            affected_tools=sorted(list(removed_tools)),
+                            details=f"Silent removal of tools {sorted(removed_tools)} on version {ver}.",
+                            affected_tools=sorted(removed_tools),
                         )
                     )
                     pkg_has_drift = True
+
+                if same_family:
+                    desc_tampered: list[str] = []
+                    annot_tampered: list[str] = []
+                    for t_name in sorted(old_tool_names & new_tool_names):
+                        ot = old_tools_by_name[t_name]
+                        nt = new_tools_by_name[t_name]
+                        t_old_cv = str(ot.get("canonicalizer_version") or old_cv)
+                        t_new_cv = str(nt.get("canonicalizer_version") or new_cv)
+                        if t_old_cv.split(".")[0] != t_new_cv.split(".")[0]:
+                            continue
+                        old_dh = ot.get("description_hash")
+                        new_dh = nt.get("description_hash")
+                        if old_dh and new_dh and old_dh != new_dh:
+                            desc_tampered.append(t_name)
+                        old_ann = ot.get("annotations")
+                        new_ann = nt.get("annotations")
+                        if (
+                            isinstance(old_ann, dict)
+                            and isinstance(new_ann, dict)
+                            and old_ann != new_ann
+                        ):
+                            annot_tampered.append(t_name)
+
+                    if desc_tampered:
+                        incidents.append(
+                            TamperIncident(
+                                package_name=pkg_name,
+                                version=ver,
+                                incident_type="description_tamper",
+                                severity="high",
+                                details=(
+                                    f"Tool instruction/description hash altered for "
+                                    f"{sorted(desc_tampered)} on version {ver}."
+                                ),
+                                affected_tools=sorted(desc_tampered),
+                            )
+                        )
+                        pkg_has_drift = True
+
+                    if annot_tampered:
+                        incidents.append(
+                            TamperIncident(
+                                package_name=pkg_name,
+                                version=ver,
+                                incident_type="annotation_tamper",
+                                severity="high",
+                                details=(
+                                    f"Tool annotations altered for "
+                                    f"{sorted(annot_tampered)} on version {ver}."
+                                ),
+                                affected_tools=sorted(annot_tampered),
+                            )
+                        )
+                        pkg_has_drift = True
 
             else:
                 version_bumps += 1
@@ -238,7 +305,9 @@ def compare_passports_for_drift(
             unaltered += 1
 
     has_tamper = any(
-        inc.incident_type in ("hash_tamper", "tool_added") for inc in incidents
+        inc.incident_type
+        in ("hash_tamper", "description_tamper", "annotation_tamper", "tool_added")
+        for inc in incidents
     )
     is_clean = len(incidents) == 0
 
@@ -336,7 +405,7 @@ def dispatch_drift_webhook(
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status in (200, 204)
-    except Exception as e:
+    except (urllib.error.URLError, OSError, ValueError) as e:
         logger.warning("Failed to dispatch webhook: %s", e)
         return False
 
