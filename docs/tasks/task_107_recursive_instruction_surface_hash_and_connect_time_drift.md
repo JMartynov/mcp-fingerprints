@@ -23,5 +23,8 @@ Close the two rug-pull detection gaps identified in the `2026-12-13` code audit:
 3. **`src/mcp_fingerprints/prober.py` & `matcher.py`:**
    - Add connect-time verification comparing observed per-tool `description_hash` and `canonical_hash` against a client/org lockfile (stored outside agent-writable trees) or Sigstore-verified publisher attestation (`models.py:sigstore`).
    - Add length/truncation bounds checking (`len(description) < min_truncation`) so truncated fragments cannot hide tail poisoning.
-4. **Tests (`tests/`):**
+4. **Shared Cross-OS Two-Level Lockfile (`src/mcp_fingerprints/lockfile.py`):**
+   - **Level 1 (Portable):** Store shareable `.mcp.lock.json` server contracts (`canonical_hash`, `description_hash`, `canonicalizer_version`, redacted `env` keys, zero local `$HOME` paths).
+   - **Level 2 (Host Index):** Key client bindings by `(client_id, scope, project_id, server_name)` with cross-OS/WSL2 path normalization and graceful precedence (`--lockfile` → MDM `/etc/mcp-security/` | `/Library/Application Support/MCP-Security/` | `%ProgramData%\MCP-Security\` → user dir → `workspace_unprotected`). Consumed by both `snapshot_diff.py` and `mcp-vulnerabilities`.
+5. **Tests (`tests/`):**
    - Add differential canonicalizer fuzzing tests (zero-width/bidi bytes, NFC vs. NFD, trailing whitespace, markdown formatting, homoglyphs) plus nested `properties`, `enum`, `default`, `anyOf`/`oneOf`, `annotations`, and connect-time drift tests.
