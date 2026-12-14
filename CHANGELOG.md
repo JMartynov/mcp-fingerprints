@@ -2,6 +2,30 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.5.0
+
+> **Release Version**: `v1.5.0`  
+> **Release Date**: 2026-12-14  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.5.0` delivers Canonicalizer v2.0.0 structural/instruction hash separation, cross-OS two-level lockfile pinning, and fail-closed connect-time drift verification (Task 107):
+1. **Canonicalizer v2.0.0 Hash Split (`canonicalizer.py`, `models.py`)**:
+   - Split pure structural contract hashing (`canonical_hash`, `toolset_canonical_hash`, stripping prose keys while normalizing `properties`, `required`, and `anyOf`/`oneOf`/`allOf`) from recursive instruction-surface hashing (`description_hash`, `toolset_description_hash`, covering top-level prose, nested schema descriptions/titles/examples, and protocol `annotations`).
+   - Added `canonicalizer_version` tracking (`"2.0.0"` vs. legacy `"1.x"` fallback compatibility) across `ToolContractSignature`, `VersionFingerprint`, `FingerprintMatcher`, `snapshot_diff.py`, and `drift_detector.py`.
+2. **Cross-OS Two-Level Lockfile (`lockfile.py`)**:
+   - Introduced `LockfileDocument` (schema `1.0.0`) with Level 1 portable `LockedServerContract` entries (redacted `env_keys`, zero local `$HOME` paths) and Level 2 `HostBinding` entries keyed by `(client_id, scope, project_id, server_name)` with Windows/WSL2 path normalization.
+   - Enforced lockfile resolution precedence (`cli` > `mdm` > `user` > `workspace_unprotected` > `none`), workspace symlink boundary checks, and fail-closed hash/description-surface verification (`verify_tools_against_lockfile`, `check_description_bounds`).
+3. **Connect-Time Verification & CLI Flags (`prober.py`, `cli.py`, `hub.py`)**:
+   - Wired connect-time lockfile verification, truncation bounds (`--min-truncation`), and Sigstore attestation metadata checks into `McpStdioProber`, `McpHttpProber`, and `McpProber`.
+   - Added `probe --lockfile`, `--fail-on-drift`, and `--min-truncation` (fail-closed exit code `2` on drift or missing/unreadable explicit lockfiles) and `scan-configs --write-lockfile` / `--lockfile` / `--fail-on-drift`.
+
+---
+
 # Release Notes - v1.4.10
 
 > **Release Version**: `v1.4.10`  

@@ -105,22 +105,26 @@ def resolve_lockfile_path(
     """
     if explicit_path is not None:
         p = Path(explicit_path)
-        if p.exists():
+        if p.is_file():
             return p, "cli"
         return None, "none"
 
     mdm = _mdm_lockfile_path()
-    if mdm.exists():
+    if mdm.is_file():
         return mdm, "mdm"
 
     for user_path in _user_lockfile_candidates():
-        if user_path.exists():
+        if user_path.is_file():
             return user_path, "user"
 
     ws_base = Path(workspace_dir) if workspace_dir is not None else Path.cwd()
     ws = ws_base / ".mcp.lock.json"
-    if ws.exists():
-        return ws, "workspace_unprotected"
+    if ws.is_file():
+        try:
+            if ws.resolve().is_relative_to(ws_base.resolve()):
+                return ws, "workspace_unprotected"
+        except (OSError, ValueError):
+            return None, "none"
 
     return None, "none"
 
@@ -335,9 +339,18 @@ def _extract_observed_sigs(
                 )
             except Exception:
                 all_raw = False
+                raw_name = str(item.get("name") or "").strip()
+                if raw_name:
+                    sigs[raw_name] = _SimpleSig(
+                        name=raw_name,
+                        canonical_hash=None,
+                        description_hash=None,
+                        description="",
+                    )
                 continue
-            sigs[sig.name] = sig
-            raw_tools.append(item)
+            if sig.name:
+                sigs[sig.name] = sig
+                raw_tools.append(item)
         else:
             all_raw = False
             name = getattr(item, "name", None)
@@ -430,7 +443,7 @@ def verify_tools_against_lockfile(
         rec = contract.tools[name]
         sig = sigs[name]
         sig_canonical = getattr(sig, "canonical_hash", None)
-        if rec.canonical_hash and sig_canonical and sig_canonical != rec.canonical_hash:
+        if rec.canonical_hash and sig_canonical != rec.canonical_hash:
             result.drift_details.append(
                 f"{name}: canonical_hash drift "
                 f"({rec.canonical_hash} -> {sig_canonical})"
@@ -438,11 +451,7 @@ def verify_tools_against_lockfile(
             if name not in result.schema_drift_tools:
                 result.schema_drift_tools.append(name)
         sig_desc = getattr(sig, "description_hash", None)
-        if (
-            rec.description_hash is not None
-            and sig_desc is not None
-            and sig_desc != rec.description_hash
-        ):
+        if sig_desc != rec.description_hash:
             result.drift_details.append(
                 f"{name}: description_hash drift "
                 f"({rec.description_hash} -> {sig_desc})"
@@ -450,26 +459,28 @@ def verify_tools_against_lockfile(
             if name not in result.description_drift_tools:
                 result.description_drift_tools.append(name)
 
-    if contract.toolset_canonical_hash and all_raw and raw_tools:
+    if contract.toolset_canonical_hash and all_raw:
         try:
             current_ts = compute_toolset_canonical_hash(
                 raw_tools, canonicalizer_version=contract.canonicalizer_version
             )
         except Exception:
             current_ts = None
-        if current_ts and current_ts != contract.toolset_canonical_hash:
+        if current_ts != contract.toolset_canonical_hash:
             if not result.schema_drift_tools:
                 result.drift_details.append(
                     "toolset_canonical_hash drift "
                     f"({contract.toolset_canonical_hash} -> {current_ts})"
                 )
 
-    if contract.toolset_description_hash is not None and all_raw and raw_tools:
+    if all_raw and (contract.toolset_description_hash is not None or raw_tools):
         try:
-            current_ds = compute_toolset_description_hash(raw_tools)
+            current_ds = compute_toolset_description_hash(
+                raw_tools, canonicalizer_version=contract.canonicalizer_version
+            )
         except Exception:
             current_ds = None
-        if current_ds and current_ds != contract.toolset_description_hash:
+        if current_ds != contract.toolset_description_hash:
             if not result.description_drift_tools:
                 result.drift_details.append(
                     "toolset_description_hash drift "

@@ -1,6 +1,6 @@
 # Task 107: Recursive Instruction-Surface Hashing & Connect-Time Drift Detection
 
-- **Status:** `Planned`
+- **Status:** `Done`
 - **Priority:** `High`
 - **Related Research:** [`docs/reports/mcp_rugpull_nested_schema_and_connect_time_research.md`](../reports/mcp_rugpull_nested_schema_and_connect_time_research.md)
 

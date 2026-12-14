@@ -71,7 +71,9 @@ ServerPackageSpec
  ├── aliases: [ string, ... ]
  └── versions: [ VersionFingerprint, ... ]
       ├── version: string (SemVer)
+      ├── canonicalizer_version: string ("2.0.0" | "1.x")
       ├── toolset_canonical_hash: string (SHA-256 hex)
+      ├── toolset_description_hash: string | null (SHA-256 hex)
       ├── release_date: string (ISO 8601 UTC) | null
       ├── dependencies: { string: string }
       ├── connections: [ object, ... ]
@@ -83,6 +85,7 @@ ServerPackageSpec
       ├── tool_signatures: [ ToolContractSignature, ... ]
       │    ├── name: string
       │    ├── canonical_hash: string (SHA-256 hex)
+      │    ├── canonicalizer_version: string ("2.0.0" | "1.x")
       │    ├── description: string
       │    ├── description_hash: string (SHA-256 hex)
       │    ├── is_mutating: boolean
@@ -398,8 +401,10 @@ This mathematical structure guarantees that:
    - Resolves arbitrary runtime toolset fingerprints directly to canonical package releases and source repositories.
 3. **Supply-Chain Verification & Schema Auditing**:
    - Generates deterministic structural manifests and tracks schema evolution across releases.
-4. **Tool Integrity & Prompt Drift Detection**:
-   - Detects tool description alterations and schema modifications by comparing `canonical_hash` and `description_hash` against historical baselines.
+4. **Tool Integrity & Prompt Drift Detection (Canonicalizer v2.0.0 & Two-Level Lockfile)**:
+   - **Canonicalizer v2 (`2.0.0`) Hash Split**: `canonical_hash` hashes the pure structural/validation schema (stripping `description`, `title`, `examples`, `$comment`, and sorting `properties`, `required`, `anyOf`/`oneOf`/`allOf`), while `description_hash` / `toolset_description_hash` recursively hash the complete normalized instruction surface (top-level `description`/`title`, nested schema prose, and protocol `annotations`). Legacy `1.x` passports remain supported with version-guarded drift comparisons.
+   - **Cross-OS Two-Level Lockfile (`schema_version 1.0.0`)**: Level 1 stores portable `LockedServerContract` entries (`canonical_hash`, `description_hash`, `canonicalizer_version`, redacted `env_keys`, zero `$HOME` paths). Level 2 stores `HostBinding` entries keyed by `(client_id, scope, project_id, server_name)` with POSIX/Windows/WSL2 path normalization.
+   - **Lockfile Precedence & Connect-Time Verification**: `resolve_lockfile_path()` enforces `cli` (`--lockfile`) > `mdm` (`/etc/mcp-security/mcp.lock.json`, `/Library/Application Support/MCP-Security/mcp.lock.json`, `%ProgramData%\MCP-Security\mcp.lock.json`) > `user` (`$XDG_CONFIG_HOME/mcp-security/mcp.lock.json` / `~/.mcp-security/mcp.lock.json`) > `workspace_unprotected` (`./.mcp.lock.json`) > `none`. `probe` (`--lockfile`, `--fail-on-drift`, `--min-truncation`) and `scan-configs` (`--write-lockfile`, `--lockfile`, `--fail-on-drift`) verify contracts and detect truncated descriptions at connect time.
 
 ---
 

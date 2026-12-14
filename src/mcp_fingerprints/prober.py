@@ -125,13 +125,25 @@ def _verify_connect_time_state(
     resolved_path, tier = resolve_lockfile_path(
         explicit_path=lockfile_path, workspace_dir=cwd
     )
-    if resolved_path is not None:
+    if lockfile_path is not None and resolved_path is None:
+        updates["lockfile_status"] = "LOCKFILE_ERROR"
+        updates["lockfile_trust_tier"] = "cli"
+        updates["lockfile_drift_details"] = [f"Lockfile not found: {lockfile_path}"]
+    elif resolved_path is not None:
         doc = None
+        load_err: str | None = None
         try:
             doc = LockfileDocument.load(resolved_path)
-        except Exception:
+        except Exception as exc:
+            load_err = str(exc)
             doc = None
-        if doc is not None:
+        if doc is None:
+            updates["lockfile_status"] = "LOCKFILE_ERROR"
+            updates["lockfile_trust_tier"] = tier
+            updates["lockfile_drift_details"] = [
+                f"Failed to load lockfile {resolved_path}: {load_err}"
+            ]
+        else:
             contract = None
             if server_key is not None:
                 contract = doc.contracts.get(server_key)

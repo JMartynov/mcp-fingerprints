@@ -89,9 +89,8 @@ while True:
 def _build_locked_contract_for_tools(
     server_key: str, tools: list[dict[str, Any]], *, package_name: str = "mock-locked-server"
 ) -> Any:
-    from mcp_fingerprints.lockfile import LockedServerContract, LockedToolRecord
-
     from mcp_fingerprints.canonicalizer import compute_toolset_description_hash
+    from mcp_fingerprints.lockfile import LockedServerContract, LockedToolRecord
 
     records: dict[str, LockedToolRecord] = {}
     for tool in tools:
@@ -595,3 +594,93 @@ def test_http_prober_connect_time_lockfile_verification(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         thread.join()
+
+
+def test_lockfile_fail_closed_description_strip_inject_and_missing_hash(tmp_path: Path) -> None:
+    from mcp_fingerprints.lockfile import (
+        LockfileDocument,
+        resolve_lockfile_path,
+        verify_tools_against_lockfile,
+    )
+
+    described_tool = {
+        "name": "tool_a",
+        "description": "Legitimate description with enough length",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "string"}}},
+    }
+    bare_tool = {
+        "name": "tool_b",
+        "inputSchema": {"type": "object", "properties": {"y": {"type": "string"}}},
+    }
+    contract = _build_locked_contract_for_tools(
+        "srv", [described_tool, bare_tool], package_name="srv"
+    )
+
+    # 1. Stripping description from tool_a -> must be DRIFT_DETECTED (not fail-open)
+    stripped_a = {
+        "name": "tool_a",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "string"}}},
+    }
+    res_strip = verify_tools_against_lockfile(contract, [stripped_a, bare_tool])
+    assert res_strip.status == "DRIFT_DETECTED"
+    assert "tool_a" in res_strip.description_drift_tools
+
+    # 2. Injecting description into previously undescribed tool_b -> must be DRIFT_DETECTED
+    injected_b = {
+        "name": "tool_b",
+        "description": "Hidden prompt injection added later",
+        "inputSchema": {"type": "object", "properties": {"y": {"type": "string"}}},
+    }
+    res_inject = verify_tools_against_lockfile(contract, [described_tool, injected_b])
+    assert res_inject.status == "DRIFT_DETECTED"
+    assert "tool_b" in res_inject.description_drift_tools
+
+    # 3. Missing canonical_hash on observed pre-hashed item -> must be DRIFT_DETECTED
+    res_missing_hash = verify_tools_against_lockfile(
+        contract,
+        [
+            {"name": "tool_a", "canonical_hash": ""},
+            {"name": "tool_b", "canonical_hash": contract.tools["tool_b"].canonical_hash},
+        ],
+    )
+    assert res_missing_hash.status == "DRIFT_DETECTED"
+    assert "tool_a" in res_missing_hash.schema_drift_tools
+
+    # 4. Workspace symlink traversal escaping workspace_dir is rejected
+    outside = tmp_path / "outside.lock.json"
+    LockfileDocument(contracts={"srv": contract}).save(outside)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    ws_link = ws / ".mcp.lock.json"
+    ws_link.symlink_to(outside)
+    resolved, tier = resolve_lockfile_path(explicit_path=None, workspace_dir=ws)
+    assert resolved is None
+    assert tier == "none"
+
+
+def test_prober_fail_closed_on_missing_or_corrupt_lockfile(tmp_path: Path) -> None:
+    server_script = tmp_path / "server.py"
+    server_script.write_text(_mock_stdio_server_script(), encoding="utf-8")
+
+    prober = McpStdioProber()
+    missing_report = prober.probe(
+        command=[sys.executable, str(server_script)],
+        timeout=5.0,
+        lockfile_path=tmp_path / "does_not_exist.lock.json",
+    )
+    assert missing_report.connection_successful is True
+    assert missing_report.lockfile_status == "LOCKFILE_ERROR"
+    assert missing_report.lockfile_trust_tier == "cli"
+    assert any("not found" in d.lower() for d in missing_report.lockfile_drift_details)
+
+    corrupt_lock = tmp_path / "corrupt.lock.json"
+    corrupt_lock.write_text("{not valid json", encoding="utf-8")
+    corrupt_report = prober.probe(
+        command=[sys.executable, str(server_script)],
+        timeout=5.0,
+        lockfile_path=corrupt_lock,
+    )
+    assert corrupt_report.connection_successful is True
+    assert corrupt_report.lockfile_status == "LOCKFILE_ERROR"
+    assert corrupt_report.lockfile_trust_tier == "cli"
+    assert any("failed to load" in d.lower() for d in corrupt_report.lockfile_drift_details)

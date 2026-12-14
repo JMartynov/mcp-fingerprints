@@ -759,33 +759,39 @@ def main() -> None:
 
             if getattr(args, "lockfile", None):
                 lp = Path(args.lockfile)
-                if lp.exists():
+                if not lp.is_file():
+                    logger.error("Lockfile not found: %s", lp)
+                    sys.exit(2)
+                try:
                     doc = LockfileDocument.load(lp)
-                    drift_found = False
-                    for sd in server_dicts:
-                        key = sd.get("package_name") or sd.get("server_name") or ""
-                        contract = doc.contracts.get(key)
-                        if contract is None:
-                            for ck, c in doc.contracts.items():
-                                if (
-                                    c.package_name
-                                    and c.package_name == sd.get("package_name")
-                                ) or ck == key:
-                                    contract = c
-                                    break
-                        if contract is not None and sd["tools"]:
-                            res = verify_tools_against_lockfile(contract, sd["tools"])
-                            if res.status == "DRIFT_DETECTED":
-                                drift_found = True
-                                print(f"DRIFT: {sd.get('server_name')}")
-                                for d in res.drift_details:
-                                    print(f"  - {d}")
-                        elif contract is None:
-                            print(f"UNPINNED: {sd.get('server_name')}")
-                    if drift_found and getattr(args, "fail_on_drift", False):
-                        sys.exit(2)
-                else:
-                    logger.warning("Lockfile not found: %s", lp)
+                except Exception as exc:
+                    logger.error("Failed to load lockfile %s: %s", lp, exc)
+                    sys.exit(2)
+                drift_found = False
+                for sd in server_dicts:
+                    key = sd.get("package_name") or sd.get("server_name") or ""
+                    contract = doc.contracts.get(key)
+                    if contract is None:
+                        for ck, c in doc.contracts.items():
+                            if (
+                                c.package_name
+                                and c.package_name == sd.get("package_name")
+                            ) or ck == key:
+                                contract = c
+                                break
+                    if contract is not None and sd["tools"]:
+                        res = verify_tools_against_lockfile(contract, sd["tools"])
+                        if res.status == "DRIFT_DETECTED":
+                            drift_found = True
+                            print(f"DRIFT: {sd.get('server_name')}")
+                            for d in res.drift_details:
+                                print(f"  - {d}")
+                    elif contract is not None and not sd["tools"]:
+                        print(f"UNPROBED: {sd.get('server_name')}")
+                    elif contract is None:
+                        print(f"UNPINNED: {sd.get('server_name')}")
+                if drift_found and getattr(args, "fail_on_drift", False):
+                    sys.exit(2)
 
         if args.output:
             if isinstance(report, LocalInventoryReport):
@@ -1095,7 +1101,10 @@ def main() -> None:
 
         print(format_probe_report(report, format_type=fmt))
 
-        if getattr(args, "fail_on_drift", False) and report.lockfile_status == "DRIFT_DETECTED":
+        if getattr(args, "fail_on_drift", False) and report.lockfile_status in (
+            "DRIFT_DETECTED",
+            "LOCKFILE_ERROR",
+        ):
             sys.exit(2)
 
     elif args.command == "build-index":

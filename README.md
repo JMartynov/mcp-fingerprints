@@ -20,7 +20,8 @@ An open-source, automated database and knowledge base of **Model Context Protoco
 
 `mcp-fingerprints` serves as the authoritative open standard for structural Model Context Protocol server passports. It focuses purely on:
 * **Static AST Extraction**: Deep parameter schema, docstring, prompt, and resource extraction across Python, TypeScript/JavaScript, Go, and Rust.
-* **Deterministic Cryptographic Hashing**: Order-invariant and whitespace-insensitive canonical hashing (`canonical_hash`, `toolset_canonical_hash`).
+- **Deterministic Cryptographic Hashing**: Order-invariant and whitespace-insensitive canonical hashing (`canonical_hash`, `toolset_canonical_hash`) with Canonicalizer v2 (`2.0.0`) splitting pure structural schema hashes from recursive instruction-surface hashes (`description_hash`, `toolset_description_hash`).
+- **Cross-OS Two-Level Lockfile & Connect-Time Drift Detection**: Pin server tool contracts in portable Level 1 `.mcp.lock.json` (`env_keys` redacted, zero local `$HOME` paths) and Level 2 host bindings (`client_id`, `scope`, `project_id`, `server_name` with Windows/WSL2 path normalization), verified at connect time by `probe` and `scan-configs`.
 * **Supply-Chain Verification & Drift Tracking**: Detecting tool tampering, description changes, and schema mutations across package versions.
 * **Open Catalog & Client Exporters**: Serving enriched structural web catalogs with interactive parameter schema inspectors and 1-click config generators.
 
@@ -246,6 +247,13 @@ mcp-fingerprints probe --format short -- npx -y @modelcontextprotocol/server-pos
 
 # Probe remote HTTP/SSE endpoint
 mcp-fingerprints probe --url http://localhost:8000/sse --format long
+
+# Probe with connect-time lockfile verification, fail-on-drift (exit 2), and truncation bound
+mcp-fingerprints probe --lockfile .mcp.lock.json --fail-on-drift --min-truncation 16 -- npx -y @modelcontextprotocol/server-postgres postgresql://localhost/db
+
+# Pin discovered workstation servers to a two-level lockfile and verify against it
+mcp-fingerprints scan-configs --write-lockfile .mcp.lock.json
+mcp-fingerprints scan-configs --lockfile .mcp.lock.json --fail-on-drift
 
 # Authenticated remote endpoint
 mcp-fingerprints probe --url https://api.example.com/mcp --header "Authorization: Bearer mytoken"
@@ -791,6 +799,9 @@ options:
   --format {table,json,markdown,summary,detailed}
                         Output formatting option
   --output OUTPUT       Save full inventory report to a JSON file.
+  --lockfile LOCKFILE   Verify discovered servers against this lockfile
+  --write-lockfile WRITE_LOCKFILE
+                        Write a lockfile from discovered servers to this path
   --compare-snapshot COMPARE_SNAPSHOT
                         Compare current scan against a previous baseline
                         snapshot
@@ -849,6 +860,10 @@ options:
                         Output format
   -s, --short           Shortcut for --format short
   -l, --long            Shortcut for --format long
+  --lockfile LOCKFILE   Path to lockfile (.mcp.lock.json) for connect-time verification
+  --fail-on-drift       Exit with code 2 if lockfile drift is detected
+  --min-truncation MIN_TRUNCATION
+                        Minimum expected description length before truncation warning (default: 16)
 
 ------------------------------------------------------------
 ▶ Executing: uv run mcp-fingerprints validate-protocol --help

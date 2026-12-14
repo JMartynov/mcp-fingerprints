@@ -189,6 +189,7 @@ class FingerprintMatcher:
                 description_drift, schema_drift = self._compute_tool_drift(
                     getattr(best_ver, "tool_signatures", ()),
                     obs_sigs_for_cmp,
+                    strict_none=matched_cv.startswith("2."),
                 )
 
             pkg_spec = self._packages.get(best_pkg_name)
@@ -267,6 +268,7 @@ class FingerprintMatcher:
                         description_drift, schema_drift = self._compute_tool_drift(
                             getattr(ver_sig, "tool_signatures", ()),
                             obs_sigs_cmp,
+                            strict_none=matched_cv.startswith("2."),
                         )
                     best_match = FingerprintMatchResult(
                         matched=composite_score >= min_confidence_threshold,
@@ -305,6 +307,7 @@ class FingerprintMatcher:
     def _compute_tool_drift(
         known_sigs: tuple[ToolContractSignature, ...],
         observed_sigs: tuple[ToolContractSignature, ...],
+        strict_none: bool = False,
     ) -> tuple[list[str], list[str]]:
         description_drift: list[str] = []
         schema_drift: list[str] = []
@@ -317,7 +320,10 @@ class FingerprintMatcher:
                 continue
             known_desc_hash = getattr(known, "description_hash", None)
             obs_desc_hash = getattr(obs_sig, "description_hash", None)
-            if (
+            if strict_none:
+                if known_desc_hash != obs_desc_hash:
+                    description_drift.append(obs_sig.name)
+            elif (
                 known_desc_hash is not None
                 and obs_desc_hash is not None
                 and known_desc_hash != obs_desc_hash
