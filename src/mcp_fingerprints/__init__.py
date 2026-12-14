@@ -14,6 +14,7 @@ from mcp_fingerprints.canonicalizer import (
 )
 from mcp_fingerprints.lockfile import (
     LockfileDocument,
+    check_description_bounds,
     resolve_lockfile_path,
     verify_tools_against_lockfile,
 )
@@ -101,6 +102,7 @@ __all__ = [
     "VersionFingerprint",
     "CANONICALIZER_VERSION",
     "LockfileDocument",
+    "check_description_bounds",
     "resolve_lockfile_path",
     "verify_tools_against_lockfile",
     "build_version_fingerprint",

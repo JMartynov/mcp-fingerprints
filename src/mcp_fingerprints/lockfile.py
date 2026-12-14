@@ -23,13 +23,23 @@ def normalize_host_path(path: str | Path) -> str:
     if not s.startswith("//"):
         s = re.sub(r"/{2,}", "/", s)
 
-    m = re.match(r"^/mnt/([a-zA-Z])/(.*)$", s)
+    m = re.match(r"^/mnt/([a-zA-Z])(?:/(.*))?$", s)
     if m:
-        s = f"{m.group(1).lower()}:/{m.group(2)}"
+        rest = m.group(2)
+        s = (
+            f"{m.group(1).lower()}:/"
+            if rest in (None, "")
+            else f"{m.group(1).lower()}:/{rest}"
+        )
 
-    m = re.match(r"^([a-zA-Z]):/(.*)$", s)
+    m = re.match(r"^([a-zA-Z]):(?:/(.*))?$", s)
     if m:
-        s = f"{m.group(1).lower()}:/{m.group(2)}"
+        rest = m.group(2)
+        s = (
+            f"{m.group(1).lower()}:/"
+            if rest in (None, "")
+            else f"{m.group(1).lower()}:/{rest}"
+        )
 
     return s
 
@@ -97,6 +107,7 @@ def resolve_lockfile_path(
         p = Path(explicit_path)
         if p.exists():
             return p, "cli"
+        return None, "none"
 
     mdm = _mdm_lockfile_path()
     if mdm.exists():
@@ -340,6 +351,38 @@ def _extract_observed_sigs(
     return sigs, raw_tools, all_raw
 
 
+def check_description_bounds(
+    tools: list[Any] | None,
+    contract: LockedServerContract | None = None,
+    min_truncation: int = 16,
+) -> list[str]:
+    """Flag tools whose top-level description is suspiciously short/truncated.
+
+    When ``contract`` is provided, tools whose locked description was itself
+    legitimately shorter than ``min_truncation`` are not flagged.
+    """
+    warnings: list[str] = []
+    for item in tools or []:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name", "<unknown>")
+        desc = item.get("description")
+        if not isinstance(desc, str):
+            continue
+        stripped = desc.strip()
+        if not (stripped and len(stripped) < min_truncation):
+            continue
+        if contract is not None:
+            rec = contract.tools.get(name)
+            if rec is not None and 0 < rec.description_length < min_truncation:
+                continue
+        warnings.append(
+            f"{name}: description appears truncated "
+            f"({len(stripped)} chars < {min_truncation})"
+        )
+    return warnings
+
+
 def verify_tools_against_lockfile(
     contract: LockedServerContract,
     observed_tools: list[Any] | None,
@@ -359,24 +402,11 @@ def verify_tools_against_lockfile(
         observed_tools, contract.canonicalizer_version
     )
 
-    for item in observed_tools:
-        if not isinstance(item, dict):
-            continue
-        name = item.get("name", "<unknown>")
-        desc = item.get("description")
-        if isinstance(desc, str):
-            stripped = desc.strip()
-            if stripped and len(stripped) < min_truncation:
-                rec = contract.tools.get(name)
-                if (
-                    rec is None
-                    or rec.description_length >= min_truncation
-                    or rec.description_length == 0
-                ):
-                    result.truncation_warnings.append(
-                        f"{name}: description appears truncated "
-                        f"({len(stripped)} chars < {min_truncation})"
-                    )
+    result.truncation_warnings.extend(
+        check_description_bounds(
+            observed_tools, contract=contract, min_truncation=min_truncation
+        )
+    )
 
     if contract.canonicalizer_version != CANONICALIZER_VERSION:
         result.status = "DRIFT_DETECTED"

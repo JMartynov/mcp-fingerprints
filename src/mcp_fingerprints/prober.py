@@ -34,26 +34,6 @@ from mcp_fingerprints.protocol_validator import (
 logger = logging.getLogger("mcp_fingerprints.prober")
 
 
-def _check_description_bounds(
-    tools: list[dict[str, Any]] | None, min_truncation: int = 16
-) -> list[str]:
-    """Flag tools whose top-level description is suspiciously short/truncated."""
-    warnings: list[str] = []
-    for tool in tools or []:
-        if not isinstance(tool, dict):
-            continue
-        name = tool.get("name", "<unknown>")
-        desc = tool.get("description")
-        if isinstance(desc, str):
-            stripped = desc.strip()
-            if stripped and len(stripped) < min_truncation:
-                warnings.append(
-                    f"{name}: description appears truncated "
-                    f"({len(stripped)} chars < {min_truncation})"
-                )
-    return warnings
-
-
 def _verify_sigstore_metadata(meta: Any) -> bool | None:
     if not meta or not isinstance(meta, dict):
         return None
@@ -110,6 +90,7 @@ def _verify_connect_time_state(
     )
     from mcp_fingerprints.lockfile import (
         LockfileDocument,
+        check_description_bounds,
         resolve_lockfile_path,
         verify_tools_against_lockfile,
     )
@@ -122,7 +103,7 @@ def _verify_connect_time_state(
         "lockfile_trust_tier": None,
         "lockfile_drift_details": [],
         "truncation_warnings": list(
-            _check_description_bounds(tools, min_truncation=min_truncation)
+            check_description_bounds(tools, min_truncation=min_truncation)
         ),
         "sigstore_verified": None,
     }
@@ -174,12 +155,9 @@ def _verify_connect_time_state(
                         break
                 if contract is None:
                     for cand in candidates:
-                        for key, c in doc.contracts.items():
-                            if (
-                                cand in key
-                                or key in cand
-                                or (c.package_name and c.package_name == cand)
-                                or (c.server_key and c.server_key == cand)
+                        for c in doc.contracts.values():
+                            if (c.server_key and c.server_key == cand) or (
+                                c.package_name and c.package_name == cand
                             ):
                                 contract = c
                                 break
