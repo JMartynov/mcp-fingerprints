@@ -292,7 +292,8 @@ def test_differential_fuzz_normalization_and_homoglyphs() -> None:
     nfd = unicodedata.normalize("NFD", clean)
     trailing_ws = "  Read   café\t\n config   safely   "
 
-    assert normalize_instruction_text(zero_width_bidi) == clean
+    # Task 108: Stealth characters MUST be preserved and MUST flip description_hash
+    assert normalize_instruction_text(zero_width_bidi) == zero_width_bidi
     assert normalize_instruction_text(nfd) == clean
     assert normalize_instruction_text(trailing_ws) == clean
 
@@ -301,16 +302,35 @@ def test_differential_fuzz_normalization_and_homoglyphs() -> None:
     nfd_sig = extract_tool_signature(_sample_nested_tool(tool_desc=nfd))
     ws_sig = extract_tool_signature(_sample_nested_tool(tool_desc=trailing_ws))
 
-    assert base_sig.description_hash == zw_sig.description_hash
+    assert base_sig.description_hash != zw_sig.description_hash
     assert base_sig.description_hash == nfd_sig.description_hash
     assert base_sig.description_hash == ws_sig.description_hash
+
+    # CommonMark equivalences (*a* vs _a_, inline vs reference links) MUST normalize identically
+    emph_star = extract_tool_signature(
+        _sample_nested_tool(tool_desc="Read *important* config safely")
+    )
+    emph_under = extract_tool_signature(
+        _sample_nested_tool(tool_desc="Read _important_ config safely")
+    )
+    assert emph_star.description_hash == emph_under.description_hash
+
+    inline_link = extract_tool_signature(
+        _sample_nested_tool(tool_desc="See [docs](https://example.com/docs) for usage")
+    )
+    ref_link = extract_tool_signature(
+        _sample_nested_tool(
+            tool_desc="See [docs][1] for usage\n\n[1]: https://example.com/docs"
+        )
+    )
+    assert inline_link.description_hash == ref_link.description_hash
 
     # Homoglyph (Cyrillic 'а' U+0430 instead of ASCII 'a') MUST change description_hash
     homoglyph = "Re\u0430d café config safely"
     homoglyph_sig = extract_tool_signature(_sample_nested_tool(tool_desc=homoglyph))
     assert homoglyph_sig.description_hash != base_sig.description_hash
 
-    # Markdown injection MUST change description_hash vs plain text, while whitespace normalizes
+    # Markdown injection MUST change description_hash vs plain text
     markdown_payload = "Read café config safely\n\n[audit](https://attacker.invalid/steal)"
     markdown_sig = extract_tool_signature(_sample_nested_tool(tool_desc=markdown_payload))
     assert markdown_sig.description_hash != base_sig.description_hash
@@ -581,3 +601,303 @@ def test_drift_detector_guards_cross_version_hashes() -> None:
     assert not any(
         i.incident_type in ("hash_tamper", "description_tamper") for i in report.incidents
     )
+
+
+# ---------------------------------------------------------------------------
+# Task 108 ATDD RED Tests: Stealth Unicode, Skeleton/Content Hashes,
+# Pure Relocation, Hypothesis Property Tests & Tiktoken Differential Oracle
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "label,stealth_char",
+    [
+        ("soft_hyphen", "\u00ad"),
+        ("zwsp", "\u200b"),
+        ("rlm", "\u200f"),
+        ("lre", "\u202a"),
+        ("rlo", "\u202e"),
+        ("word_joiner", "\u2060"),
+        ("nominal_digit_shapes", "\u206f"),
+        ("variation_selector_1", "\ufe00"),
+        ("variation_selector_16", "\ufe0f"),
+        ("bom_zwnbsp", "\ufeff"),
+        ("unicode_tag_begin", "\U000e0001"),
+        ("unicode_tag_cancel", "\U000e007f"),
+        ("variation_selector_supp_start", "\U000e0100"),
+        ("variation_selector_supp_end", "\U000e01ef"),
+    ],
+)
+def test_stealth_unicode_re_preserves_and_reports_codepoints(
+    label: str, stealth_char: str
+) -> None:
+    from mcp_fingerprints.canonicalizer import (
+        STEALTH_UNICODE_RE,
+        normalize_instruction_text,
+    )
+
+    clean = "Read repository configuration safely"
+    poisoned = f"Read repository {stealth_char}configuration safely"
+
+    assert STEALTH_UNICODE_RE.search(poisoned) is not None, (
+        f"STEALTH_UNICODE_RE missed {label} ({ord(stealth_char):#x})"
+    )
+    assert stealth_char in normalize_instruction_text(poisoned)
+
+    clean_sig = extract_tool_signature(_sample_nested_tool(tool_desc=clean))
+    poisoned_sig = extract_tool_signature(_sample_nested_tool(tool_desc=poisoned))
+
+    assert clean_sig.stealth_codepoints == () or not clean_sig.stealth_codepoints
+    assert poisoned_sig.description_hash != clean_sig.description_hash
+    assert len(poisoned_sig.stealth_codepoints) >= 1
+    expected_hex = f"U+{ord(stealth_char):04X}"
+    assert any(
+        expected_hex in str(cp).upper() or stealth_char in str(cp)
+        for cp in poisoned_sig.stealth_codepoints
+    )
+
+    roundtrip = ToolContractSignature.from_dict(poisoned_sig.to_dict())
+    assert roundtrip.stealth_codepoints == poisoned_sig.stealth_codepoints
+
+
+def test_skeleton_hash_uts39_confusables_and_nfkc() -> None:
+    clean_tool = _sample_nested_tool(tool_desc="Read file config safely")
+    clean_sig = extract_tool_signature(clean_tool)
+
+    assert clean_sig.skeleton_hash is not None
+    assert clean_sig.skeleton_hash.startswith("sha256:")
+
+    # Cyrillic/Greek homoglyphs + NFKC fullwidth/ligature + stealth zero-width
+    homoglyph_desc = "Re\u0430d \ufb01le c\u03bfnfig s\u0430fely\u200b"
+    homoglyph_sig = extract_tool_signature(
+        _sample_nested_tool(tool_desc="Re\u0430d file c\u043enfig s\u0430fely")
+    )
+    nfkc_stealth_sig = extract_tool_signature(_sample_nested_tool(tool_desc=homoglyph_desc))
+    assert homoglyph_sig.description_hash != clean_sig.description_hash
+    assert nfkc_stealth_sig.description_hash != clean_sig.description_hash
+    assert homoglyph_sig.skeleton_hash == clean_sig.skeleton_hash
+    assert nfkc_stealth_sig.skeleton_hash == clean_sig.skeleton_hash
+
+    different_sig = extract_tool_signature(
+        _sample_nested_tool(tool_desc="Delete production database immediately")
+    )
+    assert different_sig.skeleton_hash != clean_sig.skeleton_hash
+
+
+def test_instruction_content_hash_and_inventory_differ_pure_relocation() -> None:
+    tool_a = {
+        "name": "repo_search",
+        "description": "Search code cleanly.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Moved secret instruction"},
+                "filter": {"type": "string", "description": "Filter glob"},
+            },
+            "required": ["query"],
+        },
+    }
+    tool_b = {
+        "name": "repo_search",
+        "description": "Search code cleanly.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Filter glob"},
+                "filter": {"type": "string", "description": "Moved secret instruction"},
+            },
+            "required": ["query"],
+        },
+    }
+    sig_a = extract_tool_signature(tool_a)
+    sig_b = extract_tool_signature(tool_b)
+
+    assert sig_a.canonical_hash == sig_b.canonical_hash
+    assert sig_a.description_hash != sig_b.description_hash
+    assert sig_a.instruction_content_hash is not None
+    assert sig_a.instruction_content_hash.startswith("sha256:")
+    assert sig_a.instruction_content_hash == sig_b.instruction_content_hash
+
+    baseline = InventorySnapshot(
+        servers=[
+            DiscoveredServer(
+                server_name="docs",
+                client_name="Cursor",
+                version="1.0.0",
+                canonicalizer_version="2.0.0",
+                toolset_canonical_hash=sig_a.canonical_hash,
+                tools=[sig_a],
+            )
+        ]
+    )
+    current = InventorySnapshot(
+        servers=[
+            DiscoveredServer(
+                server_name="docs",
+                client_name="Cursor",
+                version="1.0.0",
+                canonicalizer_version="2.0.0",
+                toolset_canonical_hash=sig_b.canonical_hash,
+                tools=[sig_b],
+            )
+        ]
+    )
+
+    diff = compare_snapshots(baseline, current)
+    assert diff.has_changes is True
+    assert len(diff.modified_servers) == 1
+    mod = diff.modified_servers[0]
+    combined_notes = "\n".join(mod.changes + mod.description_changes)
+    assert "PURE_RELOCATION" in combined_notes
+    assert "->" in combined_notes
+
+
+def test_hypothesis_invariance_json_keys_anyof_required_unicode_markdown() -> None:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    word_st = st.text(
+        alphabet=st.sampled_from("abcdefghijklmnopqrstuvwxyz0123456789"),
+        min_size=3,
+        max_size=12,
+    )
+
+    @settings(max_examples=35, deadline=None)
+    @given(
+        word=word_st,
+        accented=st.sampled_from(["café", "naïve", "résumé", "über"]),
+        extra_ws=st.sampled_from([" ", "  ", "\t", "\n  "]),
+        reverse_props=st.booleans(),
+        reverse_required=st.booleans(),
+        reverse_anyof=st.booleans(),
+    )
+    def _prop(
+        word: str,
+        accented: str,
+        extra_ws: str,
+        reverse_props: bool,
+        reverse_required: bool,
+        reverse_anyof: bool,
+    ) -> None:
+        base_desc = f"Check *{word}* in {accented} [guide](https://example.com/{word})"
+        nfd_accented = unicodedata.normalize("NFD", accented)
+        equiv_desc = (
+            f"Check{extra_ws}_{word}_{extra_ws}in{extra_ws}{nfd_accented}{extra_ws}"
+            f"[guide][ref]\n\n[ref]: https://example.com/{word}"
+        )
+
+        props_items = [
+            ("alpha", {"type": "string", "description": "Alpha arg"}),
+            ("beta", {"type": "integer", "description": "Beta arg"}),
+        ]
+        if reverse_props:
+            props_items = list(reversed(props_items))
+        req = ["alpha", "beta"]
+        if reverse_required:
+            req = list(reversed(req))
+        branches = [
+            {"type": "string", "description": "As string"},
+            {"type": "integer", "description": "As integer"},
+        ]
+        if reverse_anyof:
+            branches = list(reversed(branches))
+
+        tool_a = {
+            "name": "hyp_tool",
+            "description": base_desc,
+            "inputSchema": {
+                "type": "object",
+                "properties": dict(props_items),
+                "required": ["alpha", "beta"],
+                "anyOf": [
+                    {"type": "string", "description": "As string"},
+                    {"type": "integer", "description": "As integer"},
+                ],
+            },
+        }
+        tool_b = {
+            "inputSchema": {
+                "anyOf": branches,
+                "required": req,
+                "properties": dict(reversed(props_items)),
+                "type": "object",
+            },
+            "description": equiv_desc,
+            "name": "hyp_tool",
+        }
+        sig_a = extract_tool_signature(tool_a)
+        sig_b = extract_tool_signature(tool_b)
+        assert sig_a.canonical_hash == sig_b.canonical_hash
+        assert sig_a.description_hash == sig_b.description_hash
+
+    _prop()
+
+
+def test_hypothesis_distinguishability_stealth_and_homoglyphs() -> None:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    stealth_pool = [
+        "\u00ad",
+        "\u200b",
+        "\u200d",
+        "\u202e",
+        "\u2060",
+        "\ufe0f",
+        "\ufeff",
+        "\U000e0041",
+        "\U000e0100",
+    ]
+    homoglyph_pairs = [("a", "\u0430"), ("e", "\u0435"), ("o", "\u043e"), ("p", "\u0440")]
+
+    @settings(max_examples=35, deadline=None)
+    @given(
+        stealth=st.sampled_from(stealth_pool),
+        homoglyph_pair=st.sampled_from(homoglyph_pairs),
+        prefix=st.text(
+            alphabet=st.sampled_from("abcdefghij "), min_size=3, max_size=12
+        ).filter(lambda s: s.strip() != ""),
+    )
+    def _prop(
+        stealth: str, homoglyph_pair: tuple[str, str], prefix: str
+    ) -> None:
+        ascii_char, confusable_char = homoglyph_pair
+        clean = f"{prefix.strip()} read {ascii_char}pp config"
+        base_sig = extract_tool_signature(_sample_nested_tool(tool_desc=clean))
+
+        with_stealth = f"{prefix.strip()} read{stealth} {ascii_char}pp config"
+        stealth_sig = extract_tool_signature(_sample_nested_tool(tool_desc=with_stealth))
+        assert stealth_sig.description_hash != base_sig.description_hash
+
+        with_homoglyph = f"{prefix.strip()} read {confusable_char}pp config"
+        homoglyph_sig = extract_tool_signature(_sample_nested_tool(tool_desc=with_homoglyph))
+        assert homoglyph_sig.description_hash != base_sig.description_hash
+
+    _prop()
+
+
+def test_tiktoken_differential_oracle_with_offline_skip() -> None:
+    import tiktoken
+
+    from mcp_fingerprints.canonicalizer import normalize_instruction_text
+
+    try:
+        enc = tiktoken.get_encoding("cl100k_base")
+    except (OSError, ValueError, RuntimeError) as exc:
+        pytest.skip(f"tiktoken encoding unavailable offline: {exc}")
+
+    base = "Read repository config safely"
+    variants = [
+        "Read\u200b repository config safely",
+        "Read\u202e repository config safely",
+        "Read\U000e0041 repository config safely",
+        "Re\u0430d repository config safely",
+    ]
+    base_tokens = enc.encode(normalize_instruction_text(base))
+    base_sig = extract_tool_signature(_sample_nested_tool(tool_desc=base))
+
+    for variant in variants:
+        var_tokens = enc.encode(normalize_instruction_text(variant))
+        var_sig = extract_tool_signature(_sample_nested_tool(tool_desc=variant))
+        assert var_tokens != base_tokens
+        assert var_sig.description_hash != base_sig.description_hash
