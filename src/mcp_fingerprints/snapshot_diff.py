@@ -7,6 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from mcp_fingerprints.canonicalizer import (
+    canonicalize_json,
+    collect_instruction_surface,
+)
 from mcp_fingerprints.models import ToolContractSignature
 
 
@@ -174,6 +178,44 @@ class InventoryDiffer:
         )
 
     @staticmethod
+    def _surface_for_signature(sig: ToolContractSignature) -> dict[str, Any]:
+        tool_def: dict[str, Any] = {
+            "name": sig.name,
+            "description": sig.description,
+            "annotations": sig.annotations,
+        }
+        if sig.input_schema:
+            tool_def["inputSchema"] = sig.input_schema
+        if sig.output_schema:
+            tool_def["outputSchema"] = sig.output_schema
+        return collect_instruction_surface(tool_def)
+
+    @staticmethod
+    def _relocations(
+        old: ToolContractSignature, new: ToolContractSignature
+    ) -> list[tuple[str, str]]:
+        old_surface = InventoryDiffer._surface_for_signature(old)
+        new_surface = InventoryDiffer._surface_for_signature(new)
+        old_groups: dict[str, list[str]] = {}
+        new_groups: dict[str, list[str]] = {}
+        for path, value in old_surface.items():
+            old_groups.setdefault(canonicalize_json(value), []).append(path)
+        for path, value in new_surface.items():
+            new_groups.setdefault(canonicalize_json(value), []).append(path)
+        relocations: list[tuple[str, str]] = []
+        for key, old_paths in old_groups.items():
+            new_paths = new_groups.get(key)
+            if not new_paths:
+                continue
+            old_sorted = sorted(old_paths)
+            new_sorted = sorted(new_paths)
+            moved_out = [p for p in old_sorted if p not in new_sorted]
+            moved_in = [p for p in new_sorted if p not in old_sorted]
+            for src, dst in zip(moved_out, moved_in):
+                relocations.append((src, dst))
+        return relocations
+
+    @staticmethod
     def _compare_server(old: DiscoveredServer, new: DiscoveredServer) -> ServerDriftDetail:
         changes = []
         description_changes = []
@@ -265,6 +307,22 @@ class InventoryDiffer:
                     f"Tool '{t_name}': Annotations changed "
                     f"({', '.join(changed_keys) or 'differences'})"
                 )
+
+            if (
+                t_old.description_hash != t_new.description_hash
+                and t_old.instruction_content_hash is not None
+                and t_old.instruction_content_hash
+                == t_new.instruction_content_hash
+            ):
+                for src_path, dst_path in InventoryDiffer._relocations(
+                    t_old, t_new
+                ):
+                    message = (
+                        f"Tool '{t_name}': PURE_RELOCATION "
+                        f"{src_path} -> {dst_path}"
+                    )
+                    changes.append(message)
+                    description_changes.append(message)
 
             if t_old.canonical_hash != t_new.canonical_hash:
                 old_props = set(t_old.property_keys)

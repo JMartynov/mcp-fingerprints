@@ -126,6 +126,9 @@ class ToolContractSignature:
     parameters: tuple[ParameterMetadata, ...] = ()
     annotations: dict[str, bool] = field(default_factory=dict)
     canonicalizer_version: str = "1.x"
+    skeleton_hash: str | None = None
+    instruction_content_hash: str | None = None
+    stealth_codepoints: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -142,6 +145,9 @@ class ToolContractSignature:
             "parameters": [p.to_dict() for p in self.parameters],
             "annotations": self.annotations,
             "canonicalizer_version": self.canonicalizer_version,
+            "skeleton_hash": self.skeleton_hash,
+            "instruction_content_hash": self.instruction_content_hash,
+            "stealth_codepoints": list(self.stealth_codepoints),
         }
 
     @classmethod
@@ -209,6 +215,20 @@ class ToolContractSignature:
             for ak, av in raw_annotations.items():
                 annotations[str(ak)] = bool(av)
 
+        raw_stealth = data.get("stealth_codepoints")
+        if isinstance(raw_stealth, (list, tuple)):
+            stealth_codepoints = tuple(str(c) for c in raw_stealth)
+        else:
+            stealth_codepoints = ()
+        raw_skeleton = data.get("skeleton_hash")
+        skeleton_hash = str(raw_skeleton) if raw_skeleton is not None else None
+        raw_instruction_content = data.get("instruction_content_hash")
+        instruction_content_hash = (
+            str(raw_instruction_content)
+            if raw_instruction_content is not None
+            else None
+        )
+
         return cls(
             name=str(data.get("name", "")),
             canonical_hash=str(data.get("canonical_hash", "")),
@@ -223,6 +243,9 @@ class ToolContractSignature:
             parameters=tuple(parameters),
             annotations=annotations,
             canonicalizer_version=str(data.get("canonicalizer_version") or "1.x"),
+            skeleton_hash=skeleton_hash,
+            instruction_content_hash=instruction_content_hash,
+            stealth_codepoints=stealth_codepoints,
         )
 
 

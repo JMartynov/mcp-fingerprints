@@ -42,21 +42,76 @@ def compute_sha256(data: str | bytes) -> str:
 CANONICALIZER_VERSION = "2.0.0"
 LEGACY_CANONICALIZER_VERSION = "1.x"
 
-_ZERO_WIDTH_BIDI_RE = re.compile(
-    r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad]"
+STEALTH_UNICODE_RE = re.compile(
+    r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f"
+    r"\ufe00-\ufe0f\ufeff\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
 )
-_WHITESPACE_RE = re.compile(r"\s+")
+_ZERO_WIDTH_BIDI_RE = STEALTH_UNICODE_RE
+_WHITESPACE_RE = re.compile(r"[ \t\r\n\f\v]+")
 _SCHEMA_PROSE_KEYS = {"description", "title", "examples", "$comment"}
+_REF_DEF_RE = re.compile(r"(?m)^[ \t]*\[([^\]]+)\]:[ \t]*(\S+)[ \t]*$")
+_REF_LINK_RE = re.compile(r"\[([^\]]+)\]\[([^\]]+)\]")
+_UNDERSCORE_EMPH_RE = re.compile(r"(?<![\w])_([^_\n]+)_(?![\w])")
+_CONFUSABLES = str.maketrans(
+    {
+        # Cyrillic
+        "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K",
+        "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P",
+        "\u0421": "C", "\u0422": "T", "\u0423": "Y", "\u0425": "X",
+        "\u0430": "a", "\u0432": "b", "\u0435": "e", "\u043e": "o",
+        "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x",
+        "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u0501": "d",
+        # Greek
+        "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z",
+        "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M",
+        "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T",
+        "\u03a5": "Y", "\u03a7": "X",
+        "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k",
+        "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c4": "t",
+        "\u03c5": "u", "\u03c7": "x",
+        # Latin lookalikes
+        "\u0131": "i", "\u0237": "j", "\u0261": "g", "\u2113": "l",
+    }
+)
+
+
+def _normalize_markdown(text: str) -> str:
+    ref_defs: dict[str, str] = {}
+
+    def _strip_def(match: re.Match[str]) -> str:
+        ref_defs[match.group(1).strip().casefold()] = match.group(2).strip()
+        return ""
+
+    stripped = _REF_DEF_RE.sub(_strip_def, text)
+    if ref_defs:
+        def _replace_ref(match: re.Match[str]) -> str:
+            url = ref_defs.get(match.group(2).strip().casefold())
+            if url is None:
+                return match.group(0)
+            return f"[{match.group(1)}]({url})"
+
+        stripped = _REF_LINK_RE.sub(_replace_ref, stripped)
+    return _UNDERSCORE_EMPH_RE.sub(r"*\1*", stripped)
 
 
 def normalize_instruction_text(text: str) -> str:
     """Normalize prose for deterministic instruction-surface hashing."""
     if not isinstance(text, str):
         return ""
-    normalized = _ZERO_WIDTH_BIDI_RE.sub("", text)
-    normalized = unicodedata.normalize("NFC", normalized)
-    normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
+    normalized = unicodedata.normalize("NFC", text)
+    normalized = _normalize_markdown(normalized)
+    normalized = _WHITESPACE_RE.sub(" ", normalized).strip(" \t\r\n\f\v")
     return normalized
+
+
+def skeletonize_instruction_text(text: str) -> str:
+    """Produce a stealth-free, confusable-folded skeleton of prose."""
+    if not isinstance(text, str):
+        return ""
+    stripped = STEALTH_UNICODE_RE.sub("", text)
+    normalized = unicodedata.normalize("NFKC", stripped)
+    translated = normalized.translate(_CONFUSABLES)
+    return normalize_instruction_text(translated)
 
 
 def extract_structural_schema(schema: Any) -> Any:
@@ -120,6 +175,27 @@ def extract_structural_schema(schema: Any) -> Any:
     return schema
 
 
+def _normalize_prose_tree(node: Any) -> Any:
+    if isinstance(node, dict):
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in ("description", "title", "$comment") and isinstance(value, str):
+                out[key] = normalize_instruction_text(value)
+            elif key == "examples" and isinstance(value, list):
+                out[key] = [
+                    normalize_instruction_text(e)
+                    if isinstance(e, str)
+                    else _normalize_prose_tree(e)
+                    for e in value
+                ]
+            else:
+                out[key] = _normalize_prose_tree(value)
+        return out
+    if isinstance(node, list):
+        return [_normalize_prose_tree(v) for v in node]
+    return node
+
+
 def _collect_schema_prose(node: Any, path: str, out: dict[str, Any]) -> None:
     if not isinstance(node, dict):
         return
@@ -157,8 +233,15 @@ def _collect_schema_prose(node: Any, path: str, out: dict[str, Any]) -> None:
     for branch_key in ("anyOf", "oneOf", "allOf"):
         branches = node.get(branch_key)
         if isinstance(branches, list):
-            for idx, branch in enumerate(branches):
-                _collect_schema_prose(branch, f"{path}.{branch_key}[{idx}]", out)
+            normalized_branches = [_normalize_prose_tree(b) for b in branches]
+            order = sorted(
+                range(len(branches)),
+                key=lambda idx: (canonicalize_json(normalized_branches[idx]), idx),
+            )
+            for new_idx, old_idx in enumerate(order):
+                _collect_schema_prose(
+                    branches[old_idx], f"{path}.{branch_key}[{new_idx}]", out
+                )
     for dict_key in ("$defs", "definitions", "patternProperties", "dependentSchemas"):
         sub = node.get(dict_key)
         if isinstance(sub, dict):
@@ -212,6 +295,37 @@ def collect_instruction_surface(tool_def: dict[str, Any]) -> dict[str, Any]:
     if isinstance(output_schema, dict):
         _collect_schema_prose(output_schema, "outputSchema", surface)
     return surface
+
+
+def _iter_surface_strings(value: Any):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from _iter_surface_strings(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_surface_strings(item)
+
+
+def _skeletonize_surface_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return skeletonize_instruction_text(value)
+    if isinstance(value, list):
+        return [_skeletonize_surface_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _skeletonize_surface_value(v) for k, v in value.items()}
+    return value
+
+
+def _collect_stealth_codepoints(surface: dict[str, Any]) -> tuple[str, ...]:
+    chars: set[str] = set()
+    for text in _iter_surface_strings(surface):
+        for match in STEALTH_UNICODE_RE.finditer(text):
+            chars.add(match.group(0))
+    if not chars:
+        return ()
+    return tuple(f"U+{ord(ch):04X}" for ch in sorted(chars, key=ord))
 
 
 def extract_tool_signature(
@@ -305,6 +419,22 @@ def extract_tool_signature(
         canonical_hash = compute_sha256(canonicalize_json(canonical_payload))
         surface = collect_instruction_surface(tool_def)
         desc_hash = compute_sha256(canonicalize_json(surface)) if surface else None
+        skeleton_surface = {
+            path: _skeletonize_surface_value(value)
+            for path, value in surface.items()
+        }
+        skeleton_hash = (
+            compute_sha256(canonicalize_json(skeleton_surface))
+            if skeleton_surface
+            else None
+        )
+        surface_values = sorted(
+            canonicalize_json(value) for value in surface.values()
+        )
+        instruction_content_hash = (
+            compute_sha256("|".join(surface_values)) if surface_values else None
+        )
+        stealth_codepoints = _collect_stealth_codepoints(surface)
         cv_out = resolved_cv
     else:
         canonical_payload = {
@@ -326,6 +456,9 @@ def extract_tool_signature(
         }
         canonical_hash = compute_sha256(canonicalize_json(canonical_payload))
         desc_hash = compute_sha256(raw_desc.strip()) if raw_desc else None
+        skeleton_hash = None
+        instruction_content_hash = None
+        stealth_codepoints = ()
         cv_out = LEGACY_CANONICALIZER_VERSION
 
     return ToolContractSignature(
@@ -342,6 +475,9 @@ def extract_tool_signature(
         parameters=tuple(params),
         annotations=annotations,
         canonicalizer_version=cv_out,
+        skeleton_hash=skeleton_hash,
+        instruction_content_hash=instruction_content_hash,
+        stealth_codepoints=stealth_codepoints,
     )
 
 
