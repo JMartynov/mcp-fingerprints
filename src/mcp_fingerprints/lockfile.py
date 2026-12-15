@@ -393,6 +393,8 @@ class LockfileDocument:
 
 @dataclass
 class LockfileVerificationResult:
+    """Result of verifying observed tools against a locked server contract."""
+
     status: str
     drift_details: list[str] = field(default_factory=list)
     truncation_warnings: list[str] = field(default_factory=list)
@@ -410,6 +412,8 @@ class _SimpleSig:
     canonical_hash: str | None
     description_hash: str | None = None
     description: str = ""
+    skeleton_hash: str | None = None
+    instruction_content_hash: str | None = None
 
 
 def _signature_to_tool_def(sig: Any) -> dict[str, Any]:
@@ -467,6 +471,7 @@ def _compute_relocations(
         moved_in = [p for p in new_sorted if p not in old_sorted]
         for src, dst in zip(moved_out, moved_in):
             relocations.append((src, dst))
+    relocations.sort()
     return relocations
 
 
@@ -490,6 +495,10 @@ def _extract_observed_sigs(
                     canonical_hash=item.get("canonical_hash"),
                     description_hash=item.get("description_hash"),
                     description=item.get("description", "") or "",
+                    skeleton_hash=item.get("skeleton_hash"),
+                    instruction_content_hash=item.get(
+                        "instruction_content_hash"
+                    ),
                 )
         elif isinstance(item, dict):
             from mcp_fingerprints.canonicalizer import extract_tool_signature
@@ -521,6 +530,10 @@ def _extract_observed_sigs(
                     canonical_hash=getattr(item, "canonical_hash", None),
                     description_hash=getattr(item, "description_hash", None),
                     description=getattr(item, "description", "") or "",
+                    skeleton_hash=getattr(item, "skeleton_hash", None),
+                    instruction_content_hash=getattr(
+                        item, "instruction_content_hash", None
+                    ),
                 )
     return sigs, raw_tools, all_raw
 
@@ -565,7 +578,13 @@ def verify_tools_against_lockfile(
     total_max_chars: int = 4096,
     allow_pure_moves: bool = False,
 ) -> LockfileVerificationResult:
-    """Verify observed tools against a locked contract."""
+    """Verify observed tools against a locked contract.
+
+    Truncation bounds are evaluated first and fail closed: status
+    ``TRUNCATION_EXCEEDED`` takes precedence over drift and relocation
+    classification. Rendered fragments, unified diffs, and pure relocations
+    are deterministic regardless of observed tool ordering.
+    """
     from mcp_fingerprints.canonicalizer import (
         CANONICALIZER_VERSION,
         compute_sha256,
@@ -958,6 +977,12 @@ def accept_instruction_diff(
         raise ValueError(
             "Cannot accept diff: structural schema drift detected for "
             + ", ".join(sorted(set(res.schema_drift_tools)))
+        )
+    if any(
+        d.startswith("toolset_canonical_hash drift") for d in res.drift_details
+    ):
+        raise ValueError(
+            "Cannot accept diff: structural toolset canonical hash drift detected"
         )
 
     server_payload: dict[str, Any] = {
