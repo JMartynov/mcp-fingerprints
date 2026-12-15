@@ -1,6 +1,6 @@
 # Task 108: Canonicalizer Fuzzing, Truncation Bounds, Diff-Anchored Acceptance & Pure-Move Relocation
 
-**Status:** Planned  
+**Status:** Done  
 **Priority:** High  
 **Context:** Post-`v1.5.0` (Task 107) hardening derived from Dev.to Article #11 reviewer feedback (Qingfeng `#1814319`, reply `#1818819`) and 6-turn architectural review.  
 **Related Report:** [`docs/reports/mcp_rugpull_nested_schema_and_connect_time_research.md`](../reports/mcp_rugpull_nested_schema_and_connect_time_research.md)
@@ -37,9 +37,17 @@
 
 ## 2. Acceptance Criteria
 
-- [ ] `hypothesis` property tests verify invariance (JSON key order, `anyOf`/`required` order, NFC/NFD, `*a*` vs `_a_`, inline vs reference links) and distinguishability (zero-width, bidi, Unicode Tags `U+E0001..U+E007E`, homoglyphs).
-- [ ] `tiktoken` differential oracle verifies any stealth-char injection altering token IDs flips `description_hash`.
-- [ ] Descriptions exceeding `max_description_length` / `total_max_chars` fail closed (`TRUNCATION_EXCEEDED`, `connection_successful=False`) and include `rendered_fragments`.
-- [ ] `--accept-diff` succeeds only when `<sha256:...>` matches the current deterministic `unified_diff` digest.
-- [ ] Pure sentence moves emit `PURE_RELOCATION` with source/destination paths and pass only when `--allow-pure-moves` is enabled.
-- [ ] Legacy v1/v2 lockfiles without `instruction_surface` load cleanly without breaking backward compatibility.
+- [x] `hypothesis` property tests verify invariance (JSON key order, `anyOf`/`required` order, NFC/NFD, `*a*` vs `_a_`, inline vs reference links) and distinguishability (zero-width, bidi, Unicode Tags `U+E0001..U+E007E`, homoglyphs).
+- [x] `tiktoken` differential oracle verifies any stealth-char injection altering token IDs flips `description_hash`.
+- [x] Descriptions exceeding `max_description_length` / `total_max_chars` fail closed (`TRUNCATION_EXCEEDED`, `connection_successful=False`) and include `rendered_fragments`.
+- [x] `--accept-diff` succeeds only when `<sha256:...>` matches the current deterministic `unified_diff` digest.
+- [x] Pure sentence moves emit `PURE_RELOCATION` with source/destination paths and pass only when `--allow-pure-moves` is enabled.
+- [x] Legacy v1/v2 lockfiles without `instruction_surface` load cleanly without breaking backward compatibility.
+
+---
+
+## 3. Implementation & Verification Summary (`v1.6.0`)
+
+- **Canonicalizer & Fuzzing (`src/mcp_fingerprints/canonicalizer.py`, `src/mcp_fingerprints/models.py`, `tests/test_canonicalizer_v2.py`)**: Expanded `STEALTH_UNICODE_RE`, preserved stealth characters in `normalize_instruction_text`, canonicalized benign CommonMark equivalences, added `skeleton_hash`, `instruction_content_hash`, and `stealth_codepoints` to `extract_tool_signature`, and added Hypothesis differential fuzzing + `tiktoken` oracle tests.
+- **Truncation, Diff Acceptance, Lint & Pure Relocation (`src/mcp_fingerprints/lockfile.py`, `src/mcp_fingerprints/prober.py`, `src/mcp_fingerprints/snapshot_diff.py`, `src/mcp_fingerprints/cli.py`)**: Added `CLIENT_TRUNCATION_LIMITS`, `TRUNCATION_EXCEEDED` fail-closed handling with `rendered_fragments`, deterministic `unified_diff` + `diff_digest` + `accept_instruction_diff`, import-time description lint in `build_lockfile_from_servers` / `cli.py lock`, and `PURE_RELOCATION` detection (`--allow-pure-moves`).
+- **Collection Isolation (`tests/test_semantic_search.py`, `tests/test_semantic_index_builder.py`)**: Scoped `MockNumpy` `sys.modules["numpy"]` injection to module-level autouse fixtures with `ndarray` defined so Hypothesis runs cleanly across full-suite execution.

@@ -19,6 +19,7 @@ except ImportError:
 
     class MockNumpy:
         linalg = MockLinalg()
+        ndarray = type("ndarray", (), {})
 
         @staticmethod
         def array(lst):
@@ -29,7 +30,17 @@ except ImportError:
             return sum(x * y for x, y in zip(a, b))
 
     np = MockNumpy()
-    sys.modules["numpy"] = np
+else:
+    MockNumpy = None
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _patch_mock_numpy():
+    if MockNumpy is not None and isinstance(np, MockNumpy):
+        with mock.patch.dict(sys.modules, {"numpy": np}):
+            yield
+    else:
+        yield
 
 from mcp_fingerprints.cli import main as cli_main
 from mcp_fingerprints.semantic_search import semantic_search

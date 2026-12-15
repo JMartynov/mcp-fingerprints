@@ -44,6 +44,7 @@ except ImportError:
     class MockNumpy:
         linalg = MockLinalg()
         float32 = "float32"
+        ndarray = type("ndarray", (), {})
 
         @staticmethod
         def array(lst, dtype=None):
@@ -82,11 +83,21 @@ except ImportError:
             }
 
     np = MockNumpy()
-    sys.modules["numpy"] = np
+else:
+    MockNumpy = None
 
 import scripts.build_semantic_index as build_mod
 
 build_mod.np = np
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _patch_mock_numpy():
+    if MockNumpy is not None and isinstance(np, MockNumpy):
+        with mock.patch.dict(sys.modules, {"numpy": np}):
+            yield
+    else:
+        yield
 
 
 class MockTextEmbedding:

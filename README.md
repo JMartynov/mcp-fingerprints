@@ -20,8 +20,8 @@ An open-source, automated database and knowledge base of **Model Context Protoco
 
 `mcp-fingerprints` serves as the authoritative open standard for structural Model Context Protocol server passports. It focuses purely on:
 * **Static AST Extraction**: Deep parameter schema, docstring, prompt, and resource extraction across Python, TypeScript/JavaScript, Go, and Rust.
-- **Deterministic Cryptographic Hashing**: Order-invariant and whitespace-insensitive canonical hashing (`canonical_hash`, `toolset_canonical_hash`) with Canonicalizer v2 (`2.0.0`) splitting pure structural schema hashes from recursive instruction-surface hashes (`description_hash`, `toolset_description_hash`).
-- **Cross-OS Two-Level Lockfile & Connect-Time Drift Detection**: Pin server tool contracts in portable Level 1 `.mcp.lock.json` (`env_keys` redacted, zero local `$HOME` paths) and Level 2 host bindings (`client_id`, `scope`, `project_id`, `server_name` with Windows/WSL2 path normalization), verified at connect time by `probe` and `scan-configs`.
+- **Deterministic Cryptographic Hashing**: Order-invariant and whitespace-insensitive canonical hashing (`canonical_hash`, `toolset_canonical_hash`) with Canonicalizer v2 (`2.0.0`) splitting pure structural schema hashes from recursive instruction-surface hashes (`description_hash`, `toolset_description_hash`), plus `skeleton_hash`, `instruction_content_hash`, and `stealth_codepoints` telemetry.
+- **Cross-OS Two-Level Lockfile & Connect-Time Drift Detection**: Pin server tool contracts in portable Level 1 `.mcp.lock.json` (`env_keys` redacted, zero local `$HOME` paths) and Level 2 host bindings (`client_id`, `scope`, `project_id`, `server_name` with Windows/WSL2 path normalization), with `CLIENT_TRUNCATION_LIMITS` upper-bound guards, import-time description linting, `--accept-diff <sha256:...>` digest approval, and `PURE_RELOCATION` detection verified at connect time by `lock`, `probe`, and `scan-configs`.
 * **Supply-Chain Verification & Drift Tracking**: Detecting tool tampering, description changes, and schema mutations across package versions.
 * **Open Catalog & Client Exporters**: Serving enriched structural web catalogs with interactive parameter schema inspectors and 1-click config generators.
 
@@ -248,12 +248,18 @@ mcp-fingerprints probe --format short -- npx -y @modelcontextprotocol/server-pos
 # Probe remote HTTP/SSE endpoint
 mcp-fingerprints probe --url http://localhost:8000/sse --format long
 
-# Probe with connect-time lockfile verification, fail-on-drift (exit 2), and truncation bound
-mcp-fingerprints probe --lockfile .mcp.lock.json --fail-on-drift --min-truncation 16 -- npx -y @modelcontextprotocol/server-postgres postgresql://localhost/db
+# Probe with connect-time lockfile verification, fail-on-drift (exit 2), truncation bounds, and pure-move policy
+mcp-fingerprints probe --lockfile .mcp.lock.json --fail-on-drift --min-truncation 16 --max-description-length 2048 -- npx -y @modelcontextprotocol/server-postgres postgresql://localhost/db
+
+# Pin servers with import-time description lint, approve an instruction diff by digest, or allow pure relocations
+mcp-fingerprints lock --lockfile .mcp.lock.json --command npx -y @modelcontextprotocol/server-postgres postgresql://localhost/db
+mcp-fingerprints lock --lockfile .mcp.lock.json --input-file tools.json --allow-lint-warnings
+mcp-fingerprints lock --lockfile .mcp.lock.json --input-file tools.json --accept-diff sha256:<diff_digest>
+mcp-fingerprints lock --lockfile .mcp.lock.json --input-file tools.json --allow-pure-moves --max-description-length 2048
 
 # Pin discovered workstation servers to a two-level lockfile and verify against it
 mcp-fingerprints scan-configs --write-lockfile .mcp.lock.json
-mcp-fingerprints scan-configs --lockfile .mcp.lock.json --fail-on-drift
+mcp-fingerprints scan-configs --lockfile .mcp.lock.json --fail-on-drift --max-description-length 2048 --allow-pure-moves
 
 # Authenticated remote endpoint
 mcp-fingerprints probe --url https://api.example.com/mcp --header "Authorization: Bearer mytoken"
@@ -810,6 +816,10 @@ options:
   --scan-global         Scan globally installed npm and npx packages for MCP
                         servers (default: True)
   --no-scan-global      Disable scanning of global npm/npx packages
+  --max-description-length MAX_DESCRIPTION_LENGTH
+                        Maximum rendered instruction-surface fragment length
+                        (default: 2048)
+  --allow-pure-moves    Treat pure instruction relocations as verified
 
 ------------------------------------------------------------
 ▶ Executing: uv run mcp-fingerprints detect --help
@@ -864,6 +874,50 @@ options:
   --fail-on-drift       Exit with code 2 if lockfile drift is detected
   --min-truncation MIN_TRUNCATION
                         Minimum expected description length before truncation warning (default: 16)
+  --max-description-length MAX_DESCRIPTION_LENGTH
+                        Maximum rendered instruction-surface fragment length (default: 2048)
+  --allow-pure-moves    Treat pure instruction relocations as verified
+
+------------------------------------------------------------
+▶ Executing: uv run mcp-fingerprints lock --help
+------------------------------------------------------------
+usage: mcp-fingerprints lock [-h] [--lockfile LOCKFILE]
+                             [--input-file INPUT_FILE]
+                             [--command LOCK_COMMAND [LOCK_COMMAND ...]]
+                             [--url URL] [--header HEADER]
+                             [--server-key SERVER_KEY]
+                             [--server-name SERVER_NAME] [--timeout TIMEOUT]
+                             [--allow-lint-warnings]
+                             [--accept-diff ACCEPT_DIFF] [--allow-pure-moves]
+                             [--max-description-length MAX_DESCRIPTION_LENGTH]
+
+options:
+  -h, --help            show this help message and exit
+  --lockfile LOCKFILE   Path to lockfile
+  --input-file, -i INPUT_FILE
+                        JSON file with server/tool definitions
+  --command LOCK_COMMAND [LOCK_COMMAND ...]
+                        Live stdio server command to probe
+  --url URL             Live HTTP/SSE endpoint to probe
+  --header HEADER       Custom HTTP header in 'Key: Value' format
+  --server-key SERVER_KEY
+                        Explicit lockfile server key
+  --server-name SERVER_NAME
+                        Server name
+  --timeout TIMEOUT     Probe timeout
+  --allow-lint-warnings
+                        Allow suspicious description lint warnings (default:
+                        strict)
+  --accept-diff ACCEPT_DIFF
+                        Accept an instruction diff with matching digest
+  --allow-pure-moves    Allow pure instruction relocations
+  --max-description-length MAX_DESCRIPTION_LENGTH
+                        Maximum instruction-surface fragment length
+
+**Task 108 API & Lockfile Contract Guarantees:**
+- `extract_tool_signature()` emits `skeleton_hash`, `instruction_content_hash`, and `stealth_codepoints` alongside `canonical_hash` and `description_hash`.
+- `CLIENT_TRUNCATION_LIMITS` and `check_description_bounds()` enforce dual upper bounds (`max_description_length=2048` per field, `total_max_chars=4096`), failing closed with `status="TRUNCATION_EXCEEDED"` and `rendered_fragments`.
+- `verify_tools_against_lockfile()` and `InventoryDiffer._compare_server()` classify path-only relocations as `PURE_RELOCATION` (`src_path -> dst_path`), failing closed unless `allow_pure_moves=True` / `--allow-pure-moves` is explicitly passed.
 
 ------------------------------------------------------------
 ▶ Executing: uv run mcp-fingerprints validate-protocol --help

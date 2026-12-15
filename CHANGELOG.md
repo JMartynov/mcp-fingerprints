@@ -2,6 +2,32 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.6.0
+
+> **Release Version**: `v1.6.0`  
+> **Release Date**: 2026-12-15  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.0` hardens Canonicalizer v2, connect-time truncation bounds, human-auditable diff acceptance, and pure-move relocation detection (Task 108):
+1. **Stealth-Preserving Canonicalization & Fuzzing (`canonicalizer.py`, `models.py`)**:
+   - Expanded `STEALTH_UNICODE_RE` (`U+00AD`, `U+200B..U+200F`, `U+202A..U+202E`, `U+2060..U+206F`, `U+FE00..U+FE0F`, `U+FEFF`, `U+E0000..U+E007F`, `U+E0100..U+E01EF`), preserving stealth codepoints in `description_hash` while canonicalizing benign CommonMark equivalences.
+   - Emitted `skeleton_hash` (stealth-stripped + NFKC + embedded UTS #39 confusable table), `instruction_content_hash` (path-agnostic multiset), and `stealth_codepoints` in `extract_tool_signature`.
+   - Added Hypothesis property-based differential fuzzing and a `tiktoken` differential oracle in `tests/test_canonicalizer_v2.py`.
+2. **Fail-Closed Client Truncation Bounds & Rendered Fragments (`lockfile.py`, `prober.py`, `cli.py`)**:
+   - Added `CLIENT_TRUNCATION_LIMITS` and dual upper-bound enforcement (`max_description_length=2048` per field, `total_max_chars=4096`) returning `status="TRUNCATION_EXCEEDED"`, `ProbeReport.connection_successful=False`, and `rendered_fragments`.
+   - Exposed `--max-description-length` across `probe`, `lock`, and `scan-configs`.
+3. **Human-Auditable Diffs, `--accept-diff`, Import-Time Lint & Pure Relocations (`lockfile.py`, `snapshot_diff.py`, `cli.py`)**:
+   - Added `mcp-fingerprints lock` with `--accept-diff <sha256:...>`, `--allow-lint-warnings`, `--allow-pure-moves`, and `--max-description-length`.
+   - Extended `LockedToolRecord` with optional backward-compatible `skeleton_hash`, `instruction_content_hash`, and bounded `instruction_surface`.
+   - Added `PURE_RELOCATION` (`src_path -> dst_path`) detection in `snapshot_diff.py` and `lockfile.py` (fail-closed unless `--allow-pure-moves` is set).
+
+---
+
 # Release Notes - v1.5.0
 
 > **Release Version**: `v1.5.0`  
