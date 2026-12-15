@@ -1,7 +1,5 @@
 """CLI for MCP Fingerprint and Passport Knowledge Base."""
 from __future__ import annotations
-from pathlib import Path
-
 
 import argparse
 import inspect
@@ -10,6 +8,7 @@ import logging
 import os
 import sys
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
 from mcp_fingerprints.config_exporter import (
@@ -68,7 +67,7 @@ def print_ecosystem_health_report(data_dir: str | Path) -> None:
                 for v in spec.versions:
                     if v.tool_signatures:
                         tools += len(v.tool_signatures)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     print("==================================================")
@@ -321,9 +320,70 @@ def main() -> None:
         help="Minimum expected description length before truncation warning (default: 16)",
     )
     probe_p.add_argument(
+        "--max-description-length",
+        type=int,
+        default=2048,
+        help="Maximum rendered instruction-surface fragment length (default: 2048)",
+    )
+    probe_p.add_argument(
+        "--allow-pure-moves",
+        action="store_true",
+        default=False,
+        help="Treat pure instruction relocations as verified",
+    )
+    probe_p.add_argument(
         "cmd",
         nargs=argparse.REMAINDER,
         help="Server launch command and arguments (e.g. -- npx ...)",
+    )
+
+    # Lock
+    lock_p = subparsers.add_parser(
+        "lock", help="Create/update .mcp.lock.json or accept instruction-surface diffs"
+    )
+    lock_p.add_argument(
+        "--lockfile", default=".mcp.lock.json", help="Path to lockfile"
+    )
+    lock_p.add_argument(
+        "--input-file", "-i", help="JSON file with server/tool definitions"
+    )
+    lock_p.add_argument(
+        "--command",
+        dest="lock_command",
+        nargs="+",
+        help="Live stdio server command to probe",
+    )
+    lock_p.add_argument("--url", help="Live HTTP/SSE endpoint to probe")
+    lock_p.add_argument(
+        "--header",
+        action="append",
+        help="Custom HTTP header in 'Key: Value' format",
+    )
+    lock_p.add_argument("--server-key", help="Explicit lockfile server key")
+    lock_p.add_argument("--server-name", help="Server name")
+    lock_p.add_argument(
+        "--timeout", type=float, default=10.0, help="Probe timeout"
+    )
+    lock_p.add_argument(
+        "--allow-lint-warnings",
+        action="store_true",
+        default=False,
+        help="Allow suspicious description lint warnings (default: strict)",
+    )
+    lock_p.add_argument(
+        "--accept-diff", help="Accept an instruction diff with matching digest"
+    )
+    lock_p.add_argument(
+        "--allow-pure-moves",
+        action="store_true",
+        default=False,
+        help="Allow pure instruction relocations",
+    )
+    lock_p.add_argument(
+        "--max-description-length",
+        type=int,
+        default=2048,
+        help="Maximum instruction-surface fragment length",
     )
 
     # Validate
@@ -573,6 +633,18 @@ def main() -> None:
     scan_configs_p.add_argument(
         "--no-scan-global", dest="scan_global", action="store_false", help="Disable scanning of global npm/npx packages"
     )
+    scan_configs_p.add_argument(
+        "--max-description-length",
+        type=int,
+        default=2048,
+        help="Maximum rendered instruction-surface fragment length (default: 2048)",
+    )
+    scan_configs_p.add_argument(
+        "--allow-pure-moves",
+        action="store_true",
+        default=False,
+        help="Treat pure instruction relocations as verified",
+    )
 
     args = parser.parse_args()
 
@@ -596,8 +668,8 @@ def main() -> None:
              sys.exit(1)
 
     elif args.command == "scan-configs" or args.command == "scan":
-        import mcp_fingerprints.snapshot_diff as snapshot_diff
-        from mcp_fingerprints.config_scanner import LocalInventoryReport, ConfigScanner
+        from mcp_fingerprints import snapshot_diff
+        from mcp_fingerprints.config_scanner import ConfigScanner, LocalInventoryReport
 
         target = args.config_file or args.path
         if not target and not args.auto:
@@ -672,7 +744,7 @@ def main() -> None:
                                     t, canonicalizer_version=CANONICALIZER_VERSION
                                 )
                             )
-                        except Exception:
+                        except Exception:  # noqa: BLE001, S112
                             continue
                 ts_hash = None
                 if raw_tools:
@@ -680,7 +752,7 @@ def main() -> None:
                         ts_hash = compute_toolset_canonical_hash(
                             raw_tools, canonicalizer_version=CANONICALIZER_VERSION
                         )
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         ts_hash = None
 
                 package_name = s.get("package_name")
@@ -749,10 +821,15 @@ def main() -> None:
                 if wp.exists():
                     try:
                         existing = LockfileDocument.load(wp)
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         existing = None
                 doc = build_lockfile_from_servers(
-                    server_dicts, existing=existing, workspace_dir=Path.cwd()
+                    server_dicts,
+                    existing=existing,
+                    workspace_dir=Path.cwd(),
+                    max_description_length=getattr(
+                        args, "max_description_length", 2048
+                    ),
                 )
                 doc.save(wp)
                 print(f"Wrote lockfile to {wp}")
@@ -764,7 +841,7 @@ def main() -> None:
                     sys.exit(2)
                 try:
                     doc = LockfileDocument.load(lp)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     logger.error("Failed to load lockfile %s: %s", lp, exc)
                     sys.exit(2)
                 drift_found = False
@@ -780,8 +857,23 @@ def main() -> None:
                                 contract = c
                                 break
                     if contract is not None and sd["tools"]:
-                        res = verify_tools_against_lockfile(contract, sd["tools"])
-                        if res.status == "DRIFT_DETECTED":
+                        res = verify_tools_against_lockfile(
+                            contract,
+                            sd["tools"],
+                            max_description_length=getattr(
+                                args, "max_description_length", 2048
+                            ),
+                            allow_pure_moves=getattr(
+                                args, "allow_pure_moves", False
+                            ),
+                        )
+                        if res.status in (
+                            "DRIFT_DETECTED",
+                            "TRUNCATION_EXCEEDED",
+                        ) or (
+                            res.status == "PURE_RELOCATION"
+                            and not getattr(args, "allow_pure_moves", False)
+                        ):
                             drift_found = True
                             print(f"DRIFT: {sd.get('server_name')}")
                             for d in res.drift_details:
@@ -827,7 +919,7 @@ def main() -> None:
             print(f"Saved snapshot to {args.save_baseline}")
 
         if (args.compare_snapshot or getattr(args, "diff", None)):
-            baseline = snapshot_diff.InventorySnapshot.load_file((args.compare_snapshot or getattr(args, "diff", None)))
+            baseline = snapshot_diff.InventorySnapshot.load_file(args.compare_snapshot or getattr(args, "diff", None))
             diff = snapshot_diff.compare_snapshots(baseline, inventory)
 
             print("======================================================================")
@@ -835,19 +927,19 @@ def main() -> None:
             print("======================================================================")
             print(f"Baseline Snapshot: {(args.compare_snapshot or getattr(args, 'diff', None))} (Captured: {baseline.timestamp})")
             print(f"Current Scan:      {inventory.timestamp} ({len(inventory.servers)} servers observed)")
-            print("")
+            print()
             print(f"➕ ADDED SERVERS ({len(diff.added_servers)}):")
             if not diff.added_servers:
                 print("  (None)")
             for s in diff.added_servers:
                 print(f"  • [{s.client_name}] {s.server_name} -> {s.package_name or 'Custom'} (v{s.version or 'unknown'})")
-            print("")
+            print()
             print(f"➖ REMOVED SERVERS ({len(diff.removed_servers)}):")
             if not diff.removed_servers:
                 print("  (None)")
             for s in diff.removed_servers:
                 print(f"  • [{s.client_name}] {s.server_name}")
-            print("")
+            print()
             print(f"🔄 MODIFIED / DRIFTED SERVERS ({len(diff.modified_servers)}):")
             if not diff.modified_servers:
                 print("  (None)")
@@ -863,6 +955,11 @@ def main() -> None:
                     print("    - Tool Contract Mutations:")
                     for c in m.changes:
                         print(f"      * {c}")
+                if getattr(m, "description_changes", None):
+                    print("    - Instruction Surface Changes:")
+                    for dc in m.description_changes:
+                        for line in str(dc).splitlines():
+                            print(f"      {line}")
 
             print(
                 "======================================================================"
@@ -1055,6 +1152,155 @@ def main() -> None:
                 )
             print("==================================================")
 
+    elif args.command == "lock":
+        from mcp_fingerprints.lockfile import (
+            LockfileDocument,
+            accept_instruction_diff,
+            build_lockfile_from_servers,
+        )
+
+        server_dicts: list[dict[str, Any]] = []
+        if args.input_file:
+            try:
+                raw = Path(args.input_file).read_text(encoding="utf-8")
+                parsed = json.loads(raw) if raw.strip() else {}
+            except Exception as exc:  # noqa: BLE001
+                logger.error(
+                    "Failed to read input file %s: %s", args.input_file, exc
+                )
+                sys.exit(2)
+            if isinstance(parsed, list):
+                server_dicts = [d for d in parsed if isinstance(d, dict)]
+            elif isinstance(parsed, dict):
+                if isinstance(parsed.get("servers"), list):
+                    server_dicts = [
+                        d for d in parsed["servers"] if isinstance(d, dict)
+                    ]
+                else:
+                    server_dicts = [parsed]
+        elif getattr(args, "lock_command", None) or args.url:
+            matcher = FingerprintMatcher()
+            prober = McpProber(matcher)
+            headers_dict: dict[str, str] = {}
+            if getattr(args, "header", None):
+                for h in args.header:
+                    if ":" in h:
+                        k, v = h.split(":", 1)
+                        headers_dict[k.strip()] = v.strip()
+            target: Any = args.url if args.url else args.lock_command
+            if isinstance(target, list) and target and target[0] == "--":
+                target = target[1:]
+            try:
+                report = prober.probe(
+                    target=target,
+                    headers=headers_dict if args.url else None,
+                    timeout=args.timeout,
+                    server_name_hint=args.server_name or args.server_key,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Failed to probe target: %s", exc)
+                sys.exit(2)
+            if not report.connection_successful:
+                logger.error("Probe failed: %s", report.error)
+                sys.exit(2)
+            target_list = target if isinstance(target, list) else [target]
+            fallback_key = (
+                args.server_key
+                or args.server_name
+                or (args.url if args.url else " ".join(str(x) for x in target_list))
+            )
+            match_res = getattr(report, "match_result", None)
+            server_dicts = [
+                {
+                    "server_key": fallback_key,
+                    "server_name": args.server_name or args.server_key or fallback_key,
+                    "package_name": getattr(match_res, "package_name", None),
+                    "version": getattr(match_res, "matched_version", None),
+                    "tools": report.tools_observed,
+                }
+            ]
+        else:
+            from mcp_fingerprints import scan_local_configs
+
+            report_scan = scan_local_configs(probe_live=True)
+            server_dicts = []
+            for s in getattr(report_scan, "servers", []) or []:
+                server_dicts.append(
+                    {
+                        "server_name": getattr(s, "server_name", ""),
+                        "package_name": getattr(s, "package_name", None),
+                        "version": getattr(s, "version", None),
+                        "tools": [
+                            t.to_dict() if hasattr(t, "to_dict") else t
+                            for t in (getattr(s, "tools", []) or [])
+                        ],
+                    }
+                )
+
+        lock_path = Path(args.lockfile)
+        existing_doc = None
+        if lock_path.is_file():
+            try:
+                existing_doc = LockfileDocument.load(lock_path)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Failed to load lockfile %s: %s", lock_path, exc)
+                sys.exit(2)
+
+        if args.accept_diff:
+            if existing_doc is None:
+                logger.error(
+                    "Lockfile not found for --accept-diff: %s", lock_path
+                )
+                sys.exit(2)
+            if not server_dicts:
+                logger.error("No server input provided for --accept-diff")
+                sys.exit(2)
+            doc = existing_doc
+            for sd in server_dicts:
+                key = (
+                    sd.get("server_key")
+                    or sd.get("package_name")
+                    or sd.get("server_name")
+                )
+                if key not in doc.contracts:
+                    for ck, c in doc.contracts.items():
+                        if c.package_name and c.package_name == sd.get(
+                            "package_name"
+                        ):
+                            key = ck
+                            break
+                if key not in doc.contracts:
+                    logger.error("No matching contract for server %s", key)
+                    sys.exit(2)
+                try:
+                    doc = accept_instruction_diff(
+                        doc,
+                        str(key),
+                        sd.get("tools") or [],
+                        args.accept_diff,
+                        max_description_length=args.max_description_length,
+                        allow_lint_warnings=args.allow_lint_warnings,
+                    )
+                except ValueError as exc:
+                    logger.error("Failed to accept diff: %s", exc)
+                    sys.exit(2)
+            doc.save(lock_path)
+            print(f"Updated lockfile at {lock_path}")
+        else:
+            try:
+                doc = build_lockfile_from_servers(
+                    server_dicts,
+                    existing=existing_doc,
+                    workspace_dir=Path.cwd(),
+                    allow_lint_warnings=args.allow_lint_warnings,
+                    max_description_length=args.max_description_length,
+                )
+            except ValueError as exc:
+                logger.error("Failed to build lockfile: %s", exc)
+                sys.exit(2)
+            doc.save(lock_path)
+            print(f"Wrote lockfile to {lock_path}")
+
     elif args.command == "probe":
         headers_dict = {}
         if args.header:
@@ -1087,6 +1333,10 @@ def main() -> None:
             min_confidence_threshold=args.threshold,
             lockfile_path=getattr(args, "lockfile", None),
             min_truncation=getattr(args, "min_truncation", 16),
+            max_description_length=getattr(
+                args, "max_description_length", 2048
+            ),
+            allow_pure_moves=getattr(args, "allow_pure_moves", False),
         )
 
         fmt = args.format
@@ -1101,11 +1351,18 @@ def main() -> None:
 
         print(format_probe_report(report, format_type=fmt))
 
-        if getattr(args, "fail_on_drift", False) and report.lockfile_status in (
-            "DRIFT_DETECTED",
-            "LOCKFILE_ERROR",
-        ):
-            sys.exit(2)
+        if getattr(args, "fail_on_drift", False):
+            status = report.lockfile_status
+            if status in (
+                "DRIFT_DETECTED",
+                "LOCKFILE_ERROR",
+                "TRUNCATION_EXCEEDED",
+            ):
+                sys.exit(2)
+            if status == "PURE_RELOCATION" and not getattr(
+                args, "allow_pure_moves", False
+            ):
+                sys.exit(2)
 
     elif args.command == "build-index":
         script_path = (
@@ -1124,7 +1381,7 @@ def main() -> None:
             except ImportError as e:
                 print(f"Error: {e}")
                 sys.exit(1)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(f"Error building index: {e}")
                 sys.exit(1)
         else:
@@ -1147,12 +1404,12 @@ def main() -> None:
 
     elif args.command == "export-config":
         from mcp_fingerprints.config_exporter import (
-            ZedExporter,
-            ClineExporter,
-            WindsurfExporter,
             ClaudeExporter,
+            ClineExporter,
             CursorExporter,
             DockerExporter,
+            WindsurfExporter,
+            ZedExporter,
             extract_base_config,
         )
 
@@ -1224,7 +1481,7 @@ def main() -> None:
     elif args.command == "detect-drift":
         try:
             report = compare_passports_for_drift(args.old, args.new)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error("Failed to compare passports for drift: %s", e)
             print(f"ERROR: {e}")
             sys.exit(1)
@@ -1283,15 +1540,16 @@ def main() -> None:
                 print(f"Successfully exported {args.format.upper()} to {args.output}")
             else:
                 print(out_str)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f"Error exporting SBOM: {e}")
             sys.exit(1)
 
     elif args.command == "validate-protocol":
-        from mcp_fingerprints.protocol_validator import ProtocolViolationError
+        import queue
         import subprocess
         import threading
-        import queue
+
+        from mcp_fingerprints.protocol_validator import ProtocolViolationError
 
         if not args.server_command:
             print("ERROR: Command required for validate-protocol")
@@ -1335,14 +1593,14 @@ def main() -> None:
                     return None
 
             from mcp_fingerprints.protocol_validator import (
-                validate_mcp_handshake,
-                validate_jsonrpc_message,
+                INTERMEDIATE_PROTOCOL_VERSION,
+                LATEST_PROTOCOL_VERSION,
+                LEGACY_PROTOCOL_VERSION,
                 build_discover_request,
                 build_initialize_request,
                 is_discover_unsupported_error,
-                LATEST_PROTOCOL_VERSION,
-                LEGACY_PROTOCOL_VERSION,
-    INTERMEDIATE_PROTOCOL_VERSION,
+                validate_jsonrpc_message,
+                validate_mcp_handshake,
             )
 
             # 1. Valid handshake
@@ -1422,7 +1680,7 @@ def main() -> None:
             print("==================================================")
             proc.kill()
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             print(f"FAIL: Exception during validation: {e}")
             if "proc" in locals() and proc.poll() is None:
                 proc.kill()

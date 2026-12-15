@@ -4,32 +4,30 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import subprocess
-import time
 import queue
+import subprocess
 import threading
+import time
 import urllib.parse
 import urllib.request
-from urllib.error import HTTPError, URLError
-
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 from packaging.version import parse as parse_version
 
 from mcp_fingerprints.matcher import FingerprintMatcher
 from mcp_fingerprints.models import FingerprintMatchResult
-from mcp_fingerprints.runtime_sandbox import sanitize_environment
 from mcp_fingerprints.protocol_validator import (
+    INTERMEDIATE_PROTOCOL_VERSION,
     LATEST_PROTOCOL_VERSION,
     LEGACY_PROTOCOL_VERSION,
-    INTERMEDIATE_PROTOCOL_VERSION,
     build_discover_request,
     build_initialize_request,
     is_discover_unsupported_error,
 )
+from mcp_fingerprints.runtime_sandbox import sanitize_environment
 
 logger = logging.getLogger("mcp_fingerprints.prober")
 
@@ -43,9 +41,7 @@ def _verify_sigstore_metadata(meta: Any) -> bool | None:
     digest = bundle.split(":", 1)[1]
     if len(digest) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digest):
         return False
-    if not meta.get("rekor_log_id") and not meta.get("rekor_log_index"):
-        return False
-    return True
+    return bool(meta.get("rekor_log_id") or meta.get("rekor_log_index"))
 
 
 def _find_sigstore_metadata(matcher: Any, match_result: Any) -> Any:
@@ -57,7 +53,7 @@ def _find_sigstore_metadata(matcher: Any, match_result: Any) -> Any:
     if fast_index is not None:
         try:
             pkg_spec = fast_index.find_package_by_hint_or_alias(pkg_name)
-        except Exception:
+        except Exception:  # noqa: BLE001
             pkg_spec = None
     if pkg_spec is None:
         return None
@@ -82,6 +78,8 @@ def _verify_connect_time_state(
     cwd: str | Path | None,
     min_truncation: int,
     verify_sigstore: bool,
+    max_description_length: int = 2048,
+    allow_pure_moves: bool = False,
 ) -> dict[str, Any]:
     from mcp_fingerprints.canonicalizer import (
         CANONICALIZER_VERSION,
@@ -105,6 +103,7 @@ def _verify_connect_time_state(
         "truncation_warnings": list(
             check_description_bounds(tools, min_truncation=min_truncation)
         ),
+        "rendered_fragments": {},
         "sigstore_verified": None,
     }
 
@@ -113,13 +112,13 @@ def _verify_connect_time_state(
             updates["toolset_canonical_hash"] = compute_toolset_canonical_hash(
                 tools, canonicalizer_version=CANONICALIZER_VERSION
             )
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         try:
             updates["toolset_description_hash"] = compute_toolset_description_hash(
                 tools
             )
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     resolved_path, tier = resolve_lockfile_path(
@@ -134,7 +133,7 @@ def _verify_connect_time_state(
         load_err: str | None = None
         try:
             doc = LockfileDocument.load(resolved_path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             load_err = str(exc)
             doc = None
         if doc is None:
@@ -175,13 +174,20 @@ def _verify_connect_time_state(
                                 break
                         if contract is not None:
                             break
+                if contract is None and len(doc.contracts) == 1:
+                    contract = next(iter(doc.contracts.values()))
             if contract is not None:
                 res = verify_tools_against_lockfile(
-                    contract, tools, min_truncation=min_truncation
+                    contract,
+                    tools,
+                    min_truncation=min_truncation,
+                    max_description_length=max_description_length,
+                    allow_pure_moves=allow_pure_moves,
                 )
                 updates["lockfile_status"] = res.status
                 updates["lockfile_trust_tier"] = tier
                 updates["lockfile_drift_details"] = list(res.drift_details)
+                updates["rendered_fragments"] = dict(res.rendered_fragments)
                 existing_warnings = updates["truncation_warnings"]
                 for w in res.truncation_warnings:
                     if w not in existing_warnings:
@@ -227,6 +233,7 @@ class ProbeReport:
     lockfile_trust_tier: str | None = None
     lockfile_drift_details: list[str] = field(default_factory=list)
     truncation_warnings: list[str] = field(default_factory=list)
+    rendered_fragments: dict[str, str] = field(default_factory=dict)
     sigstore_verified: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -253,6 +260,7 @@ class ProbeReport:
             "lockfile_trust_tier": self.lockfile_trust_tier,
             "lockfile_drift_details": self.lockfile_drift_details,
             "truncation_warnings": self.truncation_warnings,
+            "rendered_fragments": self.rendered_fragments,
             "sigstore_verified": self.sigstore_verified,
         }
 
@@ -281,19 +289,19 @@ class McpStdioProber:
                     q.put(line, timeout=1.0)
                     if len(line) >= max_bytes:
                         break
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             finally:
                 try:
                     q.put_nowait(None)
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
 
         t = threading.Thread(target=_reader, daemon=True)
         t.start()
         try:
-            setattr(process, "_mcp_stdout_queue", q)
-        except Exception:
+            process._mcp_stdout_queue = q
+        except Exception:  # noqa: BLE001, S110
             pass
         return q
 
@@ -321,9 +329,9 @@ class McpStdioProber:
                 break
             if len(line) >= max_bytes:
                 try:
-                    setattr(process, "_mcp_stop_reader", True)
+                    process._mcp_stop_reader = True
                     process.kill()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
                 return None
             line_str = line.decode("utf-8", errors="replace").strip() if isinstance(line, bytes) else str(line).strip()
@@ -386,6 +394,8 @@ class McpStdioProber:
         server_key: str | None = None,
         min_truncation: int = 16,
         verify_sigstore: bool = True,
+        max_description_length: int = 2048,
+        allow_pure_moves: bool = False,
     ) -> ProbeReport:
         """Launch command, conduct MCP handshake, and query capabilities."""
         proc = None
@@ -458,7 +468,7 @@ class McpStdioProber:
             res_resp = self._read_jsonrpc_response(proc, timeout=timeout)
             resources = (res_resp.get("result", {}).get("resources", [])) if res_resp else []
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return ProbeReport(
                 server_command=command,
                 connection_successful=False,
@@ -469,7 +479,7 @@ class McpStdioProber:
                 try:
                     proc.terminate()
                     proc.wait(timeout=1.0)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     proc.kill()
 
         # Match against knowledge base
@@ -491,6 +501,8 @@ class McpStdioProber:
             cwd=cwd,
             min_truncation=min_truncation,
             verify_sigstore=verify_sigstore,
+            max_description_length=max_description_length,
+            allow_pure_moves=allow_pure_moves,
         )
 
         report = ProbeReport(
@@ -503,6 +515,10 @@ class McpStdioProber:
             protocol_version=negotiated_version,
             **connect_state,
         )
+        if report.lockfile_status == "TRUNCATION_EXCEEDED":
+            report.connection_successful = False
+            if not report.error:
+                report.error = "Lockfile truncation limit exceeded"
 
         if match_result.matched and match_result.package_name:
             pkg_spec = self.matcher.fast_index.find_package_by_hint_or_alias(match_result.package_name)
@@ -518,7 +534,7 @@ class McpStdioProber:
                         report.latest_version = latest_ver.version
                         if match_result.matched_version:
                             report.is_outdated = parse_version(match_result.matched_version) < parse_version(report.latest_version)
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110
                         pass
                         
         return report
@@ -545,6 +561,8 @@ class McpHttpProber:
         server_key: str | None = None,
         min_truncation: int = 16,
         verify_sigstore: bool = True,
+        max_description_length: int = 2048,
+        allow_pure_moves: bool = False,
     ) -> ProbeReport:
         """Connect to HTTP endpoint, conduct MCP handshake, and query capabilities."""
         req_headers = {
@@ -596,7 +614,7 @@ class McpHttpProber:
                         else:
                             # Usually endpoint URI comes directly in data for endpoint event
                             sse_queue.put({"endpoint": data_str})
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
                 
         def send_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -707,7 +725,7 @@ class McpHttpProber:
             if res_resp:
                 resources = res_resp.get("result", {}).get("resources", [])
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return ProbeReport(
                 server_command=[url],
                 connection_successful=False,
@@ -736,9 +754,11 @@ class McpHttpProber:
             cwd=None,
             min_truncation=min_truncation,
             verify_sigstore=verify_sigstore,
+            max_description_length=max_description_length,
+            allow_pure_moves=allow_pure_moves,
         )
 
-        return ProbeReport(
+        report = ProbeReport(
             server_command=[url],
             connection_successful=True,
             tools_observed=tools,
@@ -748,6 +768,11 @@ class McpHttpProber:
             protocol_version=negotiated_version,
             **connect_state,
         )
+        if report.lockfile_status == "TRUNCATION_EXCEEDED":
+            report.connection_successful = False
+            if not report.error:
+                report.error = "Lockfile truncation limit exceeded"
+        return report
 
     def probe_http(self, url: str, headers: dict[str, str] | None = None, timeout: float = 10.0, **kwargs: Any) -> ProbeReport:
         """Alias for probe(url=...) for compatibility with config_scanner."""
@@ -771,8 +796,10 @@ class McpProber:
         server_key: str | None = None,
         min_truncation: int = 16,
         verify_sigstore: bool = True,
+        max_description_length: int = 2048,
+        allow_pure_moves: bool = False,
     ) -> ProbeReport:
-        if isinstance(target, str) and (target.startswith("http://") or target.startswith("https://")):
+        if isinstance(target, str) and target.startswith(("http://", "https://")):
             prober = McpHttpProber(self.matcher)
             return prober.probe(
                 url=target,
@@ -784,6 +811,8 @@ class McpProber:
                 server_key=server_key,
                 min_truncation=min_truncation,
                 verify_sigstore=verify_sigstore,
+                max_description_length=max_description_length,
+                allow_pure_moves=allow_pure_moves,
             )
         else:
             cmd = [target] if isinstance(target, str) else target
@@ -798,4 +827,6 @@ class McpProber:
                 server_key=server_key,
                 min_truncation=min_truncation,
                 verify_sigstore=verify_sigstore,
+                max_description_length=max_description_length,
+                allow_pure_moves=allow_pure_moves,
             )
