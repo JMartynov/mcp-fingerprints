@@ -9,6 +9,11 @@ INTERVAL="${WAIT_CI_INTERVAL:-15}"
 HEAD_SHA=""
 PYPI_BASE_URL="${PYPI_BASE_URL:-https://pypi.org/pypi}"
 
+GH_TOKEN="${GH_TOKEN:-$(gh auth token --user JMartynov 2>/dev/null || true)}"
+if [[ -n "$GH_TOKEN" ]]; then
+  export GH_TOKEN
+fi
+
 usage() {
   cat <<'EOF'
 Usage: wait_ci.sh [--pypi <pkg> <version>] [--run-id <ID>] [--timeout <seconds>] [--interval <seconds>] [--sha <sha>]

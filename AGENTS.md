@@ -15,14 +15,27 @@
 ## 2. Hard Guardrails
 
 - **Research & Doc Finalizer Rules**:
-  - **Researcher → ATDD Author Signature Manifest**: Run `aider_bridge.py scope --json` synchronously *first* (do not read files in parallel while `scope` runs; never use `rg`, which is not on `PATH`). Researcher subagents MUST write a structured `<scratch>/<milestone>_manifest.md` (file paths, exact line ranges, function/class signatures, and schema/catalog scope) and hand off the *file path* — never truncated inline prose — to `ATDD Author` (or DeepSeek `--mode medium`) to eliminate duplicate-path `read_file` loops.
+  - **Scout (Researcher) → ATDD Author Signature Manifest**: Run `aider_bridge.py scope --json --message "<task>"` synchronously *first* (do not read files in parallel while `scope` runs; never use `rg`, which is not on `PATH`). `Scout` subagents MUST write a structured `<scratch>/<milestone>_manifest.md` containing `files`, `line_ranges`, `signatures`, and `test_cmd` — and hand off the *file path* (never truncated inline prose) to `ATDD` / `Coder` / `Docs` workers to eliminate duplicate-path `read_file` loops.
+  - **Manifest-Only Worker Scoping & ATDD Delegation**: `ATDD` / `Coder` / `Docs` workers MUST NOT re-explore files outside the manifest before calling `aider_bridge.py`. Delegate ATDD test authoring to DeepSeek (`aider_bridge.py dispatch --mode medium`) rather than writing tests directly on Antigravity.
   - **Main-Thread Delegation & Scripted Docs/Releases**: Main thread delegates strictly — no direct multi-file edits, no `aider_bridge.py` invocations, and no manual `<scratch>` manifest/prompt writes (`Researcher` writes manifests; `ATDD Author`/workers write prompts). Docs/Release Finalizer subagents MUST use deterministic scripts (e.g., `scripts/release_bump.py`, `scripts/build_docs_portal.py`) for version bumps, releases, `TASK_BOARD.md`, and index updates instead of LLM search/replace across many files. Limit DeepSeek `aider_bridge.py dispatch --mode medium` (≤3 files, with `--test-cmd` / `--lint-cmd`) to bounded `README.md`/release copy and parity edits.
-  - **Subagent Turn Cap, Turn-20 Handoff & Per-Repo Splitting**: Cap any single subagent at ≤25 turns; split multi-repo or multi-milestone board/doc updates into stateless per-repo batches to prevent quadratic Gemini cache-read growth. If a subagent reaches turn `20` without completing, write remaining state to `<scratch>/<task>_handoff.md` and return via `send_message` so the caller spawns a fresh worker.
+  - **Worker Step Cap, Turn-12 Handoff & Per-Repo Splitting**: Cap workers at `<= 15` steps and Coordinator / Docs / Release at `<= 10` steps; split multi-repo or multi-milestone board/doc updates into stateless per-repo batches to prevent quadratic Gemini cache-read growth. If a worker reaches turn `12` without completing, write remaining state to `<scratch>/<task>_handoff.md` and return via `send_message` so the caller spawns a fresh worker.
   - **No Polling (`schedule` / `manage_task`)**: Never poll CI, PyPI, or `pytest` with `schedule` or `manage_task("status")`. Run one blocking command (`gh run watch --exit-status`, `timeout ... pytest` with `NotificationTimeoutSeconds`) and wait reactively (0 tool calls if backgrounded).
-  - **`flash_lite` & `429` Quota Guardrails**: Restrict `flash_lite` to single-command checks only (`merge-worktree`, `pytest` verification) with an explicit `--cwd` pre-check; use `flash` for multi-step DeepSeek engineering or multi-repo work. On `429 RESOURCE_EXHAUSTED`, perform a single `180s` backoff then relaunch with `Model: "inherit"` (no immediate retry).
+  - **Model Selection (`Model: "inherit"` vs `flash_lite`) & `429` Quota Guardrails**: Multi-step workers / research subagents MUST use `Model: "inherit"` (on Medium/Low); `Model="flash"` silently routes to `gemini-4-hydrogen-tiered-high`, so never use it for multi-step work. Restrict `flash_lite` strictly to single-command checks (`merge-worktree`, `pytest` verification) with an explicit `--cwd` pre-check. On `429 RESOURCE_EXHAUSTED`, perform a single `180s` backoff then relaunch with `Model: "inherit"` (no immediate retry).
   - **Browser File Uploads**: Stage upload files into `<Artifact Directory Path>/browser_sandbox/uploads/<filename>` and delegate via the built-in `browser` subagent.
-- **No Read-Only `--plan-align` Audits**: Never invoke `aider_bridge.py --plan-align` for read-only repo audits (use Antigravity `research` `flash` subagents or `aider_bridge.py scope`). Use `--plan-align` only when true architectural ambiguity exists.
+  - **GitHub CLI Token**: Set `GH_TOKEN="$(gh auth token --user JMartynov)"` before any `gh project` / `gh run` / `gh release` call.
+- **No Read-Only `--plan-align` Audits**: Never invoke `aider_bridge.py --plan-align` for read-only repo audits (use `research` workers with `Model: "inherit"` on Medium/Low or `aider_bridge.py scope --json --message "<task>"`). Use `--plan-align` only when true architectural ambiguity exists.
 - **Preserve Deterministic Hashing & Zero-Mock Data**: Keep canonical SHA-256 hashing (`canonical_hash`, `toolset_canonical_hash`) deterministic; never fabricate passport data or commit `.env` secrets.
+
+### Specialized Agent Roles & Typed Loop-Back
+
+- **Roles**: `Scout` (manifest), `ATDD` (test authoring via DeepSeek), `Coder`, `Verifier`, `Reviewer`, `CI`, `Docs`, `Release`, coordinated by `Coordinator` / human.
+- **Bounded retry edges** (escalate to `Coordinator` / human on exhaustion):
+  - `MANIFEST_GAP` (`Coder` -> `Scout`, max 1)
+  - `TEST_SPEC_MISMATCH` (`Coder` -> `ATDD`, max 2)
+  - `TEST_OR_LINT_FAIL` (`Verifier` -> `Coder`, max 3)
+  - `ATDD_DEFECT` (`Verifier` -> `ATDD`, max 2)
+  - `REVIEW_FINDING` (`Reviewer` -> `Coder`, max 2)
+  - `CI_FAILURE` (`CI` -> `Coder`, max 2)
 
 ---
 
