@@ -92,12 +92,19 @@ jobs:
     container:
       image: python:3.12-slim
     steps:
-      - name: Wait for TestPyPI replication
-        run: sleep 30
-
-      - name: Install from TestPyPI
+      - name: Install from TestPyPI (with retry)
         run: |
-          pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ mcp-fingerprints
+          for attempt in 1 2 3 4 5 6; do
+            if pip install --no-cache-dir --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ mcp-fingerprints; then
+              break
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              echo "ERROR: Failed to install mcp-fingerprints from TestPyPI after 6 attempts." >&2
+              exit 1
+            fi
+            echo "Attempt ${attempt}/6 failed (TestPyPI replication delay); retrying in 15s..."
+            sleep 15
+          done
 
       - name: Verify Installation
         run: |
