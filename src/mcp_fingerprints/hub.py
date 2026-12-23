@@ -392,9 +392,8 @@ def export_sbom_hub():
     default_single_path = f"<pkg>_sbom{ext}"
 
     out_path_str = prompt_input(f"Output Filepath (default: ./{default_catalog_path if mode == 'Entire Catalog Snapshot' else default_single_path})")
-    if not out_path_str:
-        if mode == 'Entire Catalog Snapshot':
-            out_path_str = f"./{default_catalog_path}"
+    if not out_path_str and mode == 'Entire Catalog Snapshot':
+        out_path_str = f"./{default_catalog_path}"
 
     specs = []
     

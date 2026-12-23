@@ -183,7 +183,7 @@ server.tool(
                 def read(self) -> bytes:
                     return self.data
 
-                def __enter__(self) -> MockResponse:
+                def __enter__(self) -> MockResponse:  # noqa: PYI034 (Python >=3.10 compat)
                     return self
 
                 def __exit__(self, *args: object) -> None:
@@ -198,14 +198,13 @@ server.tool(
                 url_str = req.full_url if hasattr(req, "full_url") else str(req)
                 if "src/index.ts" in url_str:
                     return MockResponse(sample_server_code, status=200)
-                raise Exception("Not Found")
+                raise FileNotFoundError("Not Found")
 
-            with patch("urllib.request.urlopen", side_effect=mock_urlopen):
-                with patch(
-                    "mcp_fingerprints.synchronizer.fetch_json",
-                    return_value=(None, None),
-                ):
-                    enriched_count = sync.enrich_zero_tool_passports(limit=5)
+            with patch("urllib.request.urlopen", side_effect=mock_urlopen), patch(
+                "mcp_fingerprints.synchronizer.fetch_json",
+                return_value=(None, None),
+            ):
+                enriched_count = sync.enrich_zero_tool_passports(limit=5)
 
             self.assertEqual(enriched_count, 1)
 

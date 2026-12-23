@@ -80,8 +80,8 @@ def compute_version_topology_similarity(
     # Topology score combines toolset coverage and individual schema consistency
     final_score = 0.5 * j_names + 0.5 * avg_tool_score
 
-    unmatched_obs = sorted(list(obs_names - known_names))
-    missing_known = sorted(list(known_names - obs_names))
+    unmatched_obs = sorted(obs_names - known_names)
+    missing_known = sorted(known_names - obs_names)
 
     return final_score, unmatched_obs, missing_known
 

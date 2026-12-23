@@ -31,7 +31,7 @@ def test_parallel_validator():
         invalid_file.write_text('{"missing": "fields"}', encoding="utf-8")
 
         # First run (no cache file exists)
-        valid, invalid, errors, stats = PassportSchemaValidator.validate_directory(
+        valid, invalid, _errors, stats = PassportSchemaValidator.validate_directory(
             tdp, use_cache=True, max_workers=2
         )
         assert valid == 10
@@ -40,7 +40,7 @@ def test_parallel_validator():
         assert stats["validated"] == 11
 
         # Second run (should use cache)
-        valid, invalid, errors, stats = PassportSchemaValidator.validate_directory(
+        valid, invalid, _errors, stats = PassportSchemaValidator.validate_directory(
             tdp, use_cache=True, max_workers=2
         )
         assert valid == 10
@@ -50,7 +50,7 @@ def test_parallel_validator():
         assert stats["validated"] == 1
 
         # Third run with --no-cache equivalent
-        valid, invalid, errors, stats = PassportSchemaValidator.validate_directory(
+        valid, invalid, _errors, stats = PassportSchemaValidator.validate_directory(
             tdp, use_cache=False, max_workers=2
         )
         assert valid == 10
@@ -59,7 +59,7 @@ def test_parallel_validator():
         assert stats["validated"] == 11
 
         # Single worker fallback
-        valid, invalid, errors, stats = PassportSchemaValidator.validate_directory(
+        valid, invalid, _errors, stats = PassportSchemaValidator.validate_directory(
             tdp, use_cache=False, max_workers=1
         )
         assert valid == 10

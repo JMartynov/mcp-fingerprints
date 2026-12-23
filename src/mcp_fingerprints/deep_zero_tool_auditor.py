@@ -50,34 +50,33 @@ class DeepZeroToolAuditor:
             except json.JSONDecodeError:
                 pass
                 
-        elif filename.endswith("openapi.json") or filename.endswith("openapi.yaml"):
-            if "openapi" in content.lower() or "swagger" in content.lower():
-                try:
-                    data = None
-                    if filename.endswith(".yaml"):
-                        import yaml
-                        data = yaml.safe_load(content)
-                    else:
-                        data = json.loads(content)
-                    if isinstance(data, dict) and "paths" in data:
-                        for path, methods in data["paths"].items():
-                            if isinstance(methods, dict):
-                                for method, details in methods.items():
-                                    if isinstance(details, dict) and "operationId" in details:
-                                        tools.append({
-                                            "name": details["operationId"],
-                                            "location": f"{filename}",
-                                            "format": "OpenAPI / Swagger Spec",
-                                            "remedy": "Integrate OpenAPI adapter"
-                                        })
-                except Exception:
-                     if "paths" in content:
-                          tools.append({
-                                "name": "openapi_endpoints",
-                                "location": f"{filename}",
-                                "format": "OpenAPI / Swagger Spec",
-                                "remedy": "Integrate OpenAPI adapter"
-                          })
+        elif filename.endswith(("openapi.json", "openapi.yaml")) and ("openapi" in content.lower() or "swagger" in content.lower()):
+            try:
+                data = None
+                if filename.endswith(".yaml"):
+                    import yaml
+                    data = yaml.safe_load(content)
+                else:
+                    data = json.loads(content)
+                if isinstance(data, dict) and "paths" in data:
+                    for methods in data["paths"].values():
+                        if isinstance(methods, dict):
+                            for details in methods.values():
+                                if isinstance(details, dict) and "operationId" in details:
+                                    tools.append({
+                                        "name": details["operationId"],
+                                        "location": f"{filename}",
+                                        "format": "OpenAPI / Swagger Spec",
+                                        "remedy": "Integrate OpenAPI adapter"
+                                    })
+            except Exception:
+                if "paths" in content:
+                    tools.append({
+                        "name": "openapi_endpoints",
+                        "location": f"{filename}",
+                        "format": "OpenAPI / Swagger Spec",
+                        "remedy": "Integrate OpenAPI adapter"
+                    })
                       
         # 2. Markdown tables
         if filename.endswith(".md"):
@@ -102,17 +101,16 @@ class DeepZeroToolAuditor:
                 # Fallback basic parsing
                 lines = content.split('\n')
                 for i, line in enumerate(lines):
-                    if re.match(r'^\|?\s*Tool\s*\|.*', line, re.IGNORECASE):
-                        if i + 1 < len(lines) and re.match(r'^\|?[\s\-]*\|.*', lines[i+1]):
-                            for j in range(i+2, len(lines)):
-                                row = lines[j].strip()
-                                if not row or not row.startswith('|'):
-                                    break
-                                parts = [p.strip() for p in row.split('|') if p.strip()]
-                                if parts:
-                                    tools.append({
-                                        "name": parts[0],
-                                        "location": f"{filename}:{j+1}",
+                    if re.match(r'^\|?\s*Tool\s*\|.*', line, re.IGNORECASE) and (i + 1 < len(lines) and re.match(r'^\|?[\s\-]*\|.*', lines[i+1])):
+                        for j in range(i+2, len(lines)):
+                            row = lines[j].strip()
+                            if not row or not row.startswith('|'):
+                                break
+                            parts = [p.strip() for p in row.split('|') if p.strip()]
+                            if parts:
+                                tools.append({
+                                    "name": parts[0],
+                                    "location": f"{filename}:{j+1}",
                                         "format": "Markdown Table",
                                         "remedy": "Extract tools from documentation tables"
                                     })
@@ -181,16 +179,15 @@ class DeepZeroToolAuditor:
                 })
 
         # 7. Check for unresolved explicit tool indicators in Go
-        if filename.endswith(".go"):
-            if "server.AddTool(" in content or "mcp.NewTool" in content or "mcp.Tool{" in content:
-                # If these indicators exist but the parser missed them,
-                # we flag it as an unresolved extraction indicator.
-                tools.append({
-                    "name": "unresolved_go_tool",
-                    "location": f"{filename}",
-                    "format": "Unresolved Extraction",
-                    "remedy": "AST parser failed to resolve explicit tool definition."
-                })
+        if filename.endswith(".go") and ("server.AddTool(" in content or "mcp.NewTool" in content or "mcp.Tool{" in content):
+            # If these indicators exist but the parser missed them,
+            # we flag it as an unresolved extraction indicator.
+            tools.append({
+                "name": "unresolved_go_tool",
+                "location": f"{filename}",
+                "format": "Unresolved Extraction",
+                "remedy": "AST parser failed to resolve explicit tool definition."
+            })
                  
         return tools
 
@@ -290,12 +287,12 @@ class DeepZeroToolAuditor:
                         wait = max(0, reset - time.time()) + 1
                         # For testing and fast execution, don't wait long.
                         if wait > 5:
-                            raise e
+                            raise
                         time.sleep(wait)
                     elif e.code == 404:
                         return None
                     else:
-                        raise e
+                        raise
             return None
             
         try:
@@ -337,14 +334,7 @@ class DeepZeroToolAuditor:
             path = item.get("path", "")
             if item.get("type") == "blob":
                 # Filter interesting files
-                is_interesting = (
-                    path.endswith(".md") or 
-                    path.endswith(".ts") or 
-                    path.endswith(".js") or 
-                    path.endswith(".py") or 
-                    path.endswith(".json") or 
-                    path.endswith(".yaml")
-                )
+                is_interesting = path.endswith((".md", ".ts", ".js", ".py", ".json", ".yaml"))
                 if not is_interesting:
                     continue
                     
@@ -634,7 +624,6 @@ def main():
     # Use full ISO/UTC date-timestamp suffix for unique runs
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     today = now_utc.strftime("%Y-%m-%d")
-    timestamp_suffix = now_utc.strftime("%Y-%m-%d_%H%M%S")
     
     # 1. Candidate Set A
     suspicious = extract_suspicious_cards(args.catalog, args.max_suspicious)

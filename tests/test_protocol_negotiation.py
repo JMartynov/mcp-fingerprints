@@ -274,18 +274,17 @@ def test_cli_detect_format(capsys):
             out = json.loads(captured.out)
             assert out["protocol_version"] == "2026-07-28"
 
-    with patch("sys.argv", ["mcp-fingerprints", "detect", "--format", "text", "http://example.com/mcp"]):
-        with patch("urllib.request.urlopen") as mock_urlopen:
-            mock_ctx = MagicMock()
-            mock_ctx.__enter__.return_value = mock_response
-            mock_urlopen.return_value = mock_ctx
-            try:
-                cli_main()
-            except SystemExit:
-                pass
-            captured = capsys.readouterr()
-            assert "Target:    http://example.com/mcp" in captured.out
-            assert "Is MCP:    Yes (verified)" in captured.out
-            assert "Server:    Mock v1" in captured.out
-            assert "Protocol:  2026-07-28" in captured.out
-            assert "Tools:     1 capabilities advertised" in captured.out
+    with patch("sys.argv", ["mcp-fingerprints", "detect", "--format", "text", "http://example.com/mcp"]), patch("urllib.request.urlopen") as mock_urlopen:
+        mock_ctx = MagicMock()
+        mock_ctx.__enter__.return_value = mock_response
+        mock_urlopen.return_value = mock_ctx
+        try:
+            cli_main()
+        except SystemExit:
+            pass
+        captured = capsys.readouterr()
+        assert "Target:    http://example.com/mcp" in captured.out
+        assert "Is MCP:    Yes (verified)" in captured.out
+        assert "Server:    Mock v1" in captured.out
+        assert "Protocol:  2026-07-28" in captured.out
+        assert "Tools:     1 capabilities advertised" in captured.out

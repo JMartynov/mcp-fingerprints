@@ -16,11 +16,10 @@ logger = logging.getLogger(__name__)
 
 def _is_retryable_http_error(exception: Exception) -> bool:
     """Check if the exception is an HTTP error that should be retried."""
-    if isinstance(exception, urllib.error.HTTPError):
-        # 429 Too Many Requests or 5xx Server Errors
-        if exception.code == 429 or 500 <= exception.code < 600:
-            return True
-    return False
+    # 429 Too Many Requests or 5xx Server Errors
+    return isinstance(exception, urllib.error.HTTPError) and (
+        exception.code == 429 or 500 <= exception.code < 600
+    )
 
 @retry(
     wait=wait_exponential_jitter(initial=1, max=60),

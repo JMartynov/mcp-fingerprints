@@ -269,7 +269,7 @@ def semantic_search(
             f"Semantic search unavailable ({e}). Falling back to lexical search."
         )
         return search_passports(passports_dir, query, limit=top_k)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.error(
             f"Semantic search encountered an error: {e}. Falling back to lexical search."
         )

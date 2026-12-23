@@ -103,3 +103,12 @@ from .docker_hub import extract_docker_stdio_args
 from .maven_central import EnterpriseIndexer
 from .pkg_go_dev import search_pkg_go_dev
 
+__all__ = [
+    "EnterpriseIndexer",
+    "FingerprintGenerator",
+    "extract_docker_stdio_args",
+    "get_mcp_crates",
+    "query_crates_io",
+    "search_pkg_go_dev",
+]
+

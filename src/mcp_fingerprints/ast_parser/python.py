@@ -191,10 +191,9 @@ def _extract_field_details(
                 for kw in default_node.keywords:
                     if kw.arg == "description" and isinstance(kw.value, ast.Constant):
                         res["description"] = kw.value.value
-                    elif kw.arg == "default" and isinstance(kw.value, ast.Constant):
-                        if kw.value.value is not Ellipsis:
-                            res["default"] = kw.value.value
-                            res["has_default"] = True
+                    elif kw.arg == "default" and isinstance(kw.value, ast.Constant) and kw.value.value is not Ellipsis:
+                        res["default"] = kw.value.value
+                        res["has_default"] = True
 
     # 2. Inspect annotation node
     if annotation_node is not None:
@@ -233,10 +232,9 @@ def _extract_field_details(
                                 for kw in extra.keywords:
                                     if kw.arg == "description" and isinstance(kw.value, ast.Constant):
                                         res["description"] = kw.value.value
-                                    elif kw.arg == "default" and isinstance(kw.value, ast.Constant):
-                                        if kw.value.value is not Ellipsis:
-                                            res["default"] = kw.value.value
-                                            res["has_default"] = True
+                                    elif kw.arg == "default" and isinstance(kw.value, ast.Constant) and kw.value.value is not Ellipsis:
+                                        res["default"] = kw.value.value
+                                        res["has_default"] = True
 
     return res
 
@@ -264,23 +262,18 @@ class FastMcpAstVisitor(ast.NodeVisitor):
 
         """Capture os.environ['VAR']."""
         val = node.value
-        if (isinstance(val, ast.Attribute) and val.attr == "environ") or (isinstance(val, ast.Name) and val.id == "environ"):
-            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
-                self.extracted_env_vars.add(node.slice.value)
+        if ((isinstance(val, ast.Attribute) and val.attr == "environ") or (isinstance(val, ast.Name) and val.id == "environ")) and (isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
+            self.extracted_env_vars.add(node.slice.value)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         """Capture os.getenv('VAR') or os.environ.get('VAR') and low-level Tool definitions."""
         func = node.func
         if isinstance(func, ast.Attribute):
-            if func.attr == "getenv" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            if func.attr == "getenv" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str) or func.attr == "get" and isinstance(func.value, (ast.Attribute, ast.Name)) and getattr(func.value, "attr", getattr(func.value, "id", None)) == "environ" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                 self.extracted_env_vars.add(node.args[0].value)
-            elif func.attr == "get" and isinstance(func.value, (ast.Attribute, ast.Name)) and getattr(func.value, "attr", getattr(func.value, "id", None)) == "environ":
-                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                    self.extracted_env_vars.add(node.args[0].value)
-        elif isinstance(func, ast.Name):
-            if func.id == "getenv" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                self.extracted_env_vars.add(node.args[0].value)
+        elif isinstance(func, ast.Name) and func.id == "getenv" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            self.extracted_env_vars.add(node.args[0].value)
 
         # Handle low-level Tool(name="...", description="...", inputSchema={...})
         is_tool_call = False
@@ -489,10 +482,10 @@ class FastMcpAstVisitor(ast.NodeVisitor):
                     "inputSchema": {
                         "type": "object",
                         "properties": properties,
-                        "required": sorted(list(set(required))),
+                        "required": sorted(set(required)),
                     },
                     "property_keys": sorted(properties.keys()),
-                    "required_keys": sorted(list(set(required))),
+                    "required_keys": sorted(set(required)),
                 })
 
         self.generic_visit(node)

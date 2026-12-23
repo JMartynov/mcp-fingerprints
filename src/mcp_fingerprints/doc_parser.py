@@ -16,8 +16,6 @@ def parse_markdown_tool_docs(content: str) -> list[dict[str, Any]]:
     Parses a markdown document, looking for "Tools" or "Available Tools" sections,
     and extracts tool definitions from markdown tables and lists.
     """
-    tools = []
-    
     in_tools_section = False
     section_level = 0
     

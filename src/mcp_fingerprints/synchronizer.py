@@ -18,8 +18,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
-from packaging.version import parse as parse_version
+
 from packaging.version import InvalidVersion
+from packaging.version import parse as parse_version
 
 from mcp_fingerprints.ast_parser import (
     parse_mcp_source_code,
@@ -29,17 +30,14 @@ from mcp_fingerprints.ast_parser import (
 from mcp_fingerprints.canonicalizer import (
     build_version_fingerprint,
 )
-from mcp_fingerprints.go_crawler import search_pkg_go_dev
 from mcp_fingerprints.crawler import FingerprintGenerator
 from mcp_fingerprints.crawler.maven_central import EnterpriseIndexer
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
+from mcp_fingerprints.go_crawler import search_pkg_go_dev
 from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
 from mcp_fingerprints.monorepo_prober import match_monorepo_subpackage_dir
 from mcp_fingerprints.openapi_parser import parse_openapi_spec
 from mcp_fingerprints.runtime_sandbox import probe_mcp_server_stdio
-from mcp_fingerprints.validator import McpServerValidator, sanitize_tool_definition
-
-
 from mcp_fingerprints.sync import (
     ArchiveNotFoundError,
     CheckpointSyncMixin,
@@ -49,6 +47,49 @@ from mcp_fingerprints.sync import (
     fetch_json,
     logger,
 )
+from mcp_fingerprints.validator import McpServerValidator, sanitize_tool_definition
+
+# Backwards-compatible re-exports used by tests and downstream monkeypatches.
+__all__ = [
+    "ArchiveNotFoundError",
+    "CheckpointSyncMixin",
+    "EnterpriseIndexer",
+    "ExtractorsSyncMixin",
+    "FingerprintGenerator",
+    "InvalidVersion",
+    "McpServerValidator",
+    "PassportSynchronizer",
+    "RegistrySyncMixin",
+    "ServerPackageSpec",
+    "VersionFingerprint",
+    "_create_ssl_context",
+    "build_version_fingerprint",
+    "concurrent",
+    "datetime",
+    "fetch_json",
+    "io",
+    "json",
+    "logger",
+    "logging",
+    "main",
+    "match_monorepo_subpackage_dir",
+    "os",
+    "parse_markdown_tool_docs",
+    "parse_mcp_source_code",
+    "parse_openapi_spec",
+    "parse_python_mcp_ast_bundle",
+    "parse_typescript_mcp_ast",
+    "parse_version",
+    "probe_mcp_server_stdio",
+    "re",
+    "sanitize_tool_definition",
+    "search_pkg_go_dev",
+    "ssl",
+    "tarfile",
+    "threading",
+    "time",
+    "urllib",
+]
 
 
 class PassportSynchronizer(CheckpointSyncMixin, ExtractorsSyncMixin, RegistrySyncMixin):

@@ -442,9 +442,8 @@ class RegistrySyncMixin:
                 desc = existing_spec.description
             if not repo_url or not str(repo_url).strip():
                 repo_url = existing_spec.repository_url
-            if not homepage_url or not str(homepage_url).strip():
-                if hasattr(existing_spec, "homepage_url"):
-                    homepage_url = existing_spec.homepage_url
+            if (not homepage_url or not str(homepage_url).strip()) and hasattr(existing_spec, "homepage_url"):
+                homepage_url = existing_spec.homepage_url
             if not license_str or not str(license_str).strip():
                 license_str = existing_spec.license
 
@@ -677,10 +676,8 @@ class RegistrySyncMixin:
                 elif spec.ecosystem in ("pypi", "python") or "pypi" in spec.sources_merged:
                     if spec.package_name not in pypi_probed_packages:
                         pypi_candidates.append((j_file, spec, check_repo, "pypi"))
-                elif check_repo and "github.com" in check_repo:
-
-                    if check_repo not in ast_probed_repos:
-                        github_candidates.append((j_file, spec, check_repo, "github"))
+                elif check_repo and "github.com" in check_repo and check_repo not in ast_probed_repos:
+                    github_candidates.append((j_file, spec, check_repo, "github"))
             except Exception as exc:
                 logger.debug("Error loading potential AST candidate %s: %s", j_file.name, exc)
 
@@ -804,9 +801,7 @@ class RegistrySyncMixin:
             
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 futures = {executor.submit(_process_candidate, c): c for c in candidates_to_probe}
-                probed_count = 0
-                for future in concurrent.futures.as_completed(futures):
-                    probed_count += 1
+                for probed_count, future in enumerate(concurrent.futures.as_completed(futures), start=1):
                     if future.result():
                         enriched_count += 1
                         

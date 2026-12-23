@@ -47,5 +47,5 @@ def test_schema_validator_with_pruned_nameless_tools() -> None:
         ecosystem="npm",
         versions=(fp,),
     )
-    is_valid, errors = PassportSchemaValidator.validate_passport_dict(spec.to_dict())
+    is_valid, _errors = PassportSchemaValidator.validate_passport_dict(spec.to_dict())
     assert is_valid

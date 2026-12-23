@@ -5,7 +5,6 @@ import time
 
 from mcp_fingerprints.cache import PassportCacheEngine
 from mcp_fingerprints.canonicalizer import (
-    canonicalize_json,
     compute_toolset_canonical_hash,
 )
 from mcp_fingerprints.db_engine import EphemeralDBEngine
@@ -29,7 +28,6 @@ def test_canonical_hash_determinism():
     }
 
     reference_hash = compute_toolset_canonical_hash([base_tool])
-    reference_canonical = canonicalize_json(base_tool)
 
     for i in range(500):
         # Permute property order

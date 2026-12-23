@@ -6,7 +6,6 @@ from typing import Any
 
 from mcp_fingerprints.canonicalizer import (
     compute_toolset_canonical_hash,
-    extract_tool_signature,
 )
 from mcp_fingerprints.prober import ProbeReport
 
@@ -255,7 +254,6 @@ def format_probe_report(report: ProbeReport, format_type: str = "long") -> str:
         lines.append("--------------------------------------------------")
         
         if report.tools_observed:
-            sigs = [extract_tool_signature(t) for t in report.tools_observed]
             hash_val = compute_toolset_canonical_hash(report.tools_observed)
             lines.append(f"Toolset Hash:       {hash_val}")
             lines.append("")

@@ -28,6 +28,11 @@ from .typescript import (
 __all__ = [
     "AstBundleResult",
     "FastMcpAstVisitor",
+    "_extract_balanced_braces",
+    "_extract_field_details",
+    "_extract_param_descriptions_from_docstring",
+    "_parse_balanced_zod_schema",
+    "_python_type_to_schema_type",
     "logger",
     "parse_dotnet_mcp_code",
     "parse_golang_mcp_code",

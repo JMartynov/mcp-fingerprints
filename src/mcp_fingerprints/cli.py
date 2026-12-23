@@ -67,7 +67,7 @@ def print_ecosystem_health_report(data_dir: str | Path) -> None:
                 for v in spec.versions:
                     if v.tool_signatures:
                         tools += len(v.tool_signatures)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     print("==================================================")
@@ -744,7 +744,7 @@ def main() -> None:
                                     t, canonicalizer_version=CANONICALIZER_VERSION
                                 )
                             )
-                        except Exception:  # noqa: BLE001, S112
+                        except Exception:
                             continue
                 ts_hash = None
                 if raw_tools:
@@ -752,7 +752,7 @@ def main() -> None:
                         ts_hash = compute_toolset_canonical_hash(
                             raw_tools, canonicalizer_version=CANONICALIZER_VERSION
                         )
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         ts_hash = None
 
                 package_name = s.get("package_name")
@@ -821,7 +821,7 @@ def main() -> None:
                 if wp.exists():
                     try:
                         existing = LockfileDocument.load(wp)
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         existing = None
                 doc = build_lockfile_from_servers(
                     server_dicts,
@@ -841,7 +841,7 @@ def main() -> None:
                     sys.exit(2)
                 try:
                     doc = LockfileDocument.load(lp)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.error("Failed to load lockfile %s: %s", lp, exc)
                     sys.exit(2)
                 drift_found = False
@@ -1164,7 +1164,7 @@ def main() -> None:
             try:
                 raw = Path(args.input_file).read_text(encoding="utf-8")
                 parsed = json.loads(raw) if raw.strip() else {}
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error(
                     "Failed to read input file %s: %s", args.input_file, exc
                 )
@@ -1197,7 +1197,7 @@ def main() -> None:
                     timeout=args.timeout,
                     server_name_hint=args.server_name or args.server_key,
                 )
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error("Failed to probe target: %s", exc)
                 sys.exit(2)
             if not report.connection_successful:
@@ -1242,7 +1242,7 @@ def main() -> None:
         if lock_path.is_file():
             try:
                 existing_doc = LockfileDocument.load(lock_path)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error("Failed to load lockfile %s: %s", lock_path, exc)
                 sys.exit(2)
 
@@ -1381,7 +1381,7 @@ def main() -> None:
             except ImportError as e:
                 print(f"Error: {e}")
                 sys.exit(1)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 print(f"Error building index: {e}")
                 sys.exit(1)
         else:
@@ -1474,14 +1474,14 @@ def main() -> None:
 
         try:
             run_tui(Path(args.dir), args.query)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error("TUI exited with error: %s", e)
             sys.exit(1)
 
     elif args.command == "detect-drift":
         try:
             report = compare_passports_for_drift(args.old, args.new)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error("Failed to compare passports for drift: %s", e)
             print(f"ERROR: {e}")
             sys.exit(1)
@@ -1540,7 +1540,7 @@ def main() -> None:
                 print(f"Successfully exported {args.format.upper()} to {args.output}")
             else:
                 print(out_str)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             print(f"Error exporting SBOM: {e}")
             sys.exit(1)
 
@@ -1680,7 +1680,7 @@ def main() -> None:
             print("==================================================")
             proc.kill()
 
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             print(f"FAIL: Exception during validation: {e}")
             if "proc" in locals() and proc.poll() is None:
                 proc.kill()

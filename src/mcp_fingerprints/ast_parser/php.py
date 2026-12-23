@@ -77,9 +77,8 @@ def parse_php_mcp_code(code: str) -> list[dict[str, Any]]:
         params_end = -1
         in_string = False
         for i in range(len(chunk)):
-            if chunk[i] in '\"\'':
-                if i == 0 or chunk[i-1] != '\\':
-                    in_string = not in_string
+            if chunk[i] in '\"\\\'' and (i == 0 or chunk[i - 1] != '\\'):
+                in_string = not in_string
             if not in_string:
                 if chunk[i] == "(":
                     open_parens += 1

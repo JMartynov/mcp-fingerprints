@@ -389,7 +389,7 @@ def dispatch_drift_webhook(
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status in (200, 204)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.warning("Failed to dispatch webhook: %s", e)
         return False
 

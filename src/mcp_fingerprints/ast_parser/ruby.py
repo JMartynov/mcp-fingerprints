@@ -44,7 +44,7 @@ def parse_ruby_mcp_code(code: str) -> list[dict[str, Any]]:
                         props[pname]["type"] = "boolean"
                     elif re.match(r'^\d+$', default_val) or re.match(r'^\d+\.\d+$', default_val):
                         props[pname]["type"] = "number"
-                    elif default_val.startswith('"') or default_val.startswith("'"):
+                    elif default_val.startswith(('"', "'")):
                         props[pname]["type"] = "string"
 
         param_regex = re.compile(

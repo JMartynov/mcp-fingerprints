@@ -26,11 +26,11 @@ def test_urls_well_formed():
     with open("docs/research/mcp_candidates_by_group.json", "r") as f:
         data = json.load(f)
         
-    for group, items in data.items():
+    for items in data.values():
         for item in items:
             url = item.get("location")
             assert isinstance(url, str), f"Location {url} is not a string"
-            assert url.startswith("http://") or url.startswith("https://"), f"Location {url} does not start with http:// or https://"
+            assert url.startswith(("http://", "https://")), f"Location {url} does not start with http:// or https://"
             parsed = urllib.parse.urlparse(url)
             assert parsed.scheme in ["http", "https"], f"Invalid scheme in {url}"
             assert parsed.netloc != "", f"Empty netloc in {url}"
@@ -40,7 +40,7 @@ def test_zero_duplicates():
         data = json.load(f)
         
     seen_urls = set()
-    for group, items in data.items():
+    for items in data.values():
         for item in items:
             url = item.get("location")
             assert url not in seen_urls, f"Duplicate URL found: {url}"

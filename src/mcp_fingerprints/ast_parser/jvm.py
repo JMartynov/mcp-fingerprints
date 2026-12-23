@@ -51,9 +51,9 @@ def parse_kotlin_mcp_code(code: str) -> list[dict[str, Any]]:
             return "number"
         elif kt_type == 'Boolean':
             return "boolean"
-        elif kt_type.startswith('List<') or kt_type.startswith('Array<'):
+        elif kt_type.startswith(('List<', 'Array<')):
             return "array"
-        elif kt_type.startswith('Map<') or kt_type.startswith('JsonNode'):
+        elif kt_type.startswith(('Map<', 'JsonNode')):
             return "object"
         return "string"
 

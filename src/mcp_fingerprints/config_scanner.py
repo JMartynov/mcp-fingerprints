@@ -312,9 +312,8 @@ class NpmGlobalScanner:
             for bin_name in bins:
                 if "mcp" in bin_name.lower():
                     return True
-        elif isinstance(bins, str):
-            if "mcp" in bins.lower():
-                return True
+        elif isinstance(bins, str) and "mcp" in bins.lower():
+            return True
 
         return False
 
@@ -429,7 +428,7 @@ class NpmGlobalScanner:
                 if client_name == "npm-global":
                     bins = pkg_data.get("bin", {})
                     if isinstance(bins, dict) and bins:
-                        bin_name = list(bins.keys())[0]
+                        bin_name = next(iter(bins.keys()))
                         command = bin_name
                         args = []
                     elif isinstance(bins, str):

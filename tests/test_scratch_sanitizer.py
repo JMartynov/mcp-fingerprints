@@ -35,7 +35,7 @@ def test_scratch_sanitizer_cleans_and_preserves():
         script_path = Path(__file__).parent.parent / "bin" / "sanitize-scratch-files.sh"
         
         # Run the script
-        result = subprocess.run([str(script_path)], cwd=temp_dir, capture_output=True, text=True)
+        result = subprocess.run([str(script_path)], cwd=temp_dir, capture_output=True, text=True, check=False)
         assert result.returncode == 0
         
         # Verify valid files were preserved

@@ -47,7 +47,7 @@ class CycloneDXExporter:
             except InvalidVersion:
                 return (0, v.version)
 
-        return sorted(spec.versions, key=_ver_key)[-1]
+        return max(spec.versions, key=_ver_key)
 
     @staticmethod
     def _derive_purl(spec: ServerPackageSpec) -> str:

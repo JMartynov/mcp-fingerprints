@@ -183,7 +183,7 @@ class EphemeralDBEngine:
             return None
 
         else:
-            for pkg, data in self._dict_index.items():
+            for data in self._dict_index.values():
                 versions = data.get("versions") or data.get("version_fingerprints") or []
                 for vf in versions:
                     if vf.get("toolset_canonical_hash") == toolset_hash:
@@ -246,7 +246,7 @@ class EphemeralDBEngine:
             try:
                 res = self._duck_conn.execute("SELECT count(*) as count FROM fingerprints").fetchone()
                 count = res[0] if res else 0
-            except:
+            except Exception:
                 pass
         elif self._sqlite_conn:
             cur = self._sqlite_conn.cursor()
@@ -276,13 +276,11 @@ def benchmark_query_performance(data_dir: Path) -> dict[str, float]:
     
     # 1. Baseline: scan and find a package manually (Python Dict/File scan)
     start_time = time.time()
-    found = False
     for f in data_dir.rglob("*.json"):
         try:
             with open(f, "r", encoding="utf-8") as file:
                 data = json.load(file)
                 if data.get("package_name") == "target_benchmark_package":
-                    found = True
                     break
         except Exception:
             continue

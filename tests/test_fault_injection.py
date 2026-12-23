@@ -74,7 +74,6 @@ def test_runtime_sandbox_timeout():
         mock_process.stdout.readline.side_effect = hang_readline
         mock_process.poll.return_value = None
         
-        start_time = time.time()
         tools = probe_mcp_server_stdio(["dummy"], timeout_seconds=0.1)
         
         assert tools == []

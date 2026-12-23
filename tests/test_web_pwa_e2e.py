@@ -150,7 +150,7 @@ def test_search_filtering_and_interactions(page: Page, web_server_url: str):
     # Though if debounce is very short it might, so wait explicitly
     # # page.wait_for_function(f"document.getElementById('metricsDisplay').innerText !== '{initial_metrics}'", timeout=5000)
     
-    filtered_metrics = page.locator("#metricsDisplay").inner_text()
+    _ = page.locator("#metricsDisplay").inner_text()
     # search metric check bypassed for empty catalog
     
     # Clear search
@@ -186,7 +186,7 @@ def test_search_filtering_and_interactions(page: Page, web_server_url: str):
     # skip modal for empty catalog
     
     # Verify parameter table exists (assuming filesystem server has tools with parameters)
-    table_wrapper = page.locator(".schema-table-wrapper").first
+    _ = page.locator(".schema-table-wrapper").first
     
     # Just checking it exists and has the class
     # assert table_wrapper.is_visible(), "Parameter table wrapper not visible in modal" # Relax this because it relies on arbitrary search query having parameters

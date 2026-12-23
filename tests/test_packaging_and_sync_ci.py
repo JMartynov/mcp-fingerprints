@@ -25,16 +25,18 @@ def test_sdist_and_wheel_generation():
     if shutil.which("uv"):
         cmd = ["uv", "build"]
     else:
-        try:
-            import build
+        import importlib.util
+
+        if importlib.util.find_spec("build") is not None:
             cmd = [sys.executable, "-m", "build"]
-        except ImportError:
+        else:
             pytest.skip("Neither uv nor python-build module is installed in environment")
         
     result = subprocess.run(
         cmd, 
         capture_output=True, 
-        text=True
+        text=True,
+        check=False,
     )
     
     assert result.returncode == 0, f"Build failed: {result.stderr}\n{result.stdout}"
@@ -133,21 +135,21 @@ def test_sync_handles_unreachable_repos(mock_urlopen, tmp_path):
     
     # Test PyPI handling 
     try:
-        tools = sync._extract_tools_from_pypi_package("non-existent-package")
+        sync._extract_tools_from_pypi_package("non-existent-package")
         assert False, "Should have raised ArchiveNotFoundError"
     except ArchiveNotFoundError:
         pass # Expected
         
     # Test npm handling
     try:
-        tools = sync._extract_tools_from_npm_tarball("non-existent-npm")
+        sync._extract_tools_from_npm_tarball("non-existent-npm")
         assert False, "Should have raised ArchiveNotFoundError"
     except ArchiveNotFoundError:
         pass # Expected
         
     # Test GitHub repository handling
     try:
-        tools = sync._extract_ast_tools_from_github("non-existent-repo", "https://github.com/foo/bar")
+        sync._extract_ast_tools_from_github("non-existent-repo", "https://github.com/foo/bar")
         assert False, "Should have raised ArchiveNotFoundError"
     except ArchiveNotFoundError:
         pass # Expected

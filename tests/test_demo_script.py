@@ -14,7 +14,8 @@ def test_demo_script_all():
     result = subprocess.run(
         ["bash", script_path, "--all"],
         capture_output=True,
-        text=True
+        text=True,
+        check=False,
     )
     
     # Check that it exits cleanly
@@ -33,7 +34,8 @@ def test_demo_script_help():
     result = subprocess.run(
         ["bash", script_path, "--help"],
         capture_output=True,
-        text=True
+        text=True,
+        check=False,
     )
     assert result.returncode == 0
     assert "Usage: ./demo.sh [OPTIONS]" in result.stdout
@@ -48,7 +50,8 @@ def test_demo_script_single_command():
     result = subprocess.run(
         ["bash", script_path, "--command", "version"],
         capture_output=True,
-        text=True
+        text=True,
+        check=False,
     )
     assert result.returncode == 0
     assert "mcp-fingerprints" in result.stdout

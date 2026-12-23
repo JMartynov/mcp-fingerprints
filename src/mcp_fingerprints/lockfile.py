@@ -507,7 +507,7 @@ def _extract_observed_sigs(
                 sig = extract_tool_signature(
                     item, canonicalizer_version=canonicalizer_version
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 all_raw = False
                 raw_name = str(item.get("name") or "").strip()
                 if raw_name:
@@ -686,7 +686,7 @@ def verify_tools_against_lockfile(
             current_ts = compute_toolset_canonical_hash(
                 raw_tools, canonicalizer_version=contract.canonicalizer_version
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             current_ts = None
         if (
             current_ts != contract.toolset_canonical_hash
@@ -702,7 +702,7 @@ def verify_tools_against_lockfile(
             current_ds = compute_toolset_description_hash(
                 raw_tools, canonicalizer_version=contract.canonicalizer_version
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             current_ds = None
         if (
             current_ds != contract.toolset_description_hash
@@ -901,7 +901,7 @@ def build_lockfile_from_servers(
                     raw_tools, canonicalizer_version=CANONICALIZER_VERSION
                 )
                 td_hash = compute_toolset_description_hash(raw_tools)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 ts_hash = srv.get("toolset_canonical_hash", "") or ""
         elif srv.get("toolset_canonical_hash"):
             ts_hash = srv.get("toolset_canonical_hash", "")

@@ -41,7 +41,7 @@ def copy_to_clipboard(text: str) -> bool:
         elif sys.platform == "win32":
             subprocess.run("clip", text=True, input=text, shell=True, check=True)
             return True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.warning(f"Clipboard copy failed: {e}")
     return False
 
@@ -61,7 +61,7 @@ class MCPCatalogBrowser:
                 content = json.loads(file_path.read_text(encoding="utf-8"))
                 if "package_name" in content:
                     self.all_passports.append(content)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         self.ecosystems = ["All", "NPM", "PyPI", "GitHub"]
@@ -85,7 +85,7 @@ class MCPCatalogBrowser:
             curses.init_pair(5, curses.COLOR_YELLOW, -1)
             curses.init_pair(6, curses.COLOR_BLACK, curses.COLOR_CYAN)
             curses.init_pair(7, curses.COLOR_CYAN, -1)
-        except Exception:  # noqa: BLE001
+        except Exception:
             self.is_test = True  # Ignore if not running in real curses (e.g., tests)
 
         self.apply_filters()
@@ -137,21 +137,21 @@ class MCPCatalogBrowser:
         if not self.is_test:
             try:
                 self.stdscr.attron(pair)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def safe_attroff(self, pair):
         if not self.is_test:
             try:
                 self.stdscr.attroff(pair)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def safe_color_pair(self, n):
         if not self.is_test:
             try:
                 return curses.color_pair(n)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return 0
         return 0
 
@@ -336,7 +336,7 @@ class MCPCatalogBrowser:
                             self.set_status("Copied Claude config to clipboard!", 20)
                         else:
                             self.set_status("Clipboard copy failed.", 20)
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         self.set_status(f"Export error: {e}", 20)
                 elif (
                     ch in (ord("e"), ord("E"), ord("x"), ord("X"), ord("b"), ord("B"))
@@ -368,7 +368,7 @@ class MCPCatalogBrowser:
                             logger.warning(f"Clipboard copy failed: {e}")
                         
                         self.set_status(f"Exported {fmt_name} SBOM to {out_path.name}", 30)
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         self.set_status(f"Export error: {e}", 20)
 
 

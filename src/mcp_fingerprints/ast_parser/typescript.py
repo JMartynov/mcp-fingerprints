@@ -207,7 +207,7 @@ def parse_typescript_mcp_ast(code: str) -> AstBundleResult:
         tool_desc = match.group(2) or tool_name
         start_pos = match.end()
         rest = code[start_pos : start_pos + 100].lstrip()
-        if rest.startswith("{") or rest.startswith("z.object"):
+        if rest.startswith(("{", "z.object")):
             zod_body = _extract_balanced_braces(code, start_pos)
             properties, required = _parse_balanced_zod_schema(zod_body)
             add_tool(tool_name, tool_desc, properties, required)

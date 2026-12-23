@@ -69,7 +69,7 @@ def test_cache_sha256_hit():
         mock_file.write_text(json.dumps(data), encoding="utf-8")
 
         # Check cache
-        is_hit, cached_data = engine.check_cache(mock_file)
+        is_hit, _cached_data = engine.check_cache(mock_file)
         assert is_hit, "Should be a hit based on SHA-256 fallback"
 
 
@@ -94,5 +94,5 @@ def test_cache_sha256_miss():
         )
 
         # Check cache
-        is_hit, cached_data = engine.check_cache(mock_file)
+        is_hit, _cached_data = engine.check_cache(mock_file)
         assert not is_hit, "Should miss because content changed"

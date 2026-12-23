@@ -53,7 +53,7 @@ def _find_sigstore_metadata(matcher: Any, match_result: Any) -> Any:
     if fast_index is not None:
         try:
             pkg_spec = fast_index.find_package_by_hint_or_alias(pkg_name)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pkg_spec = None
     if pkg_spec is None:
         return None
@@ -112,13 +112,13 @@ def _verify_connect_time_state(
             updates["toolset_canonical_hash"] = compute_toolset_canonical_hash(
                 tools, canonicalizer_version=CANONICALIZER_VERSION
             )
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             updates["toolset_description_hash"] = compute_toolset_description_hash(
                 tools
             )
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     resolved_path, tier = resolve_lockfile_path(
@@ -133,7 +133,7 @@ def _verify_connect_time_state(
         load_err: str | None = None
         try:
             doc = LockfileDocument.load(resolved_path)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             load_err = str(exc)
             doc = None
         if doc is None:
@@ -289,19 +289,19 @@ class McpStdioProber:
                     q.put(line, timeout=1.0)
                     if len(line) >= max_bytes:
                         break
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             finally:
                 try:
                     q.put_nowait(None)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
 
         t = threading.Thread(target=_reader, daemon=True)
         t.start()
         try:
             process._mcp_stdout_queue = q
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         return q
 
@@ -331,7 +331,7 @@ class McpStdioProber:
                 try:
                     process._mcp_stop_reader = True
                     process.kill()
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 return None
             line_str = line.decode("utf-8", errors="replace").strip() if isinstance(line, bytes) else str(line).strip()
@@ -468,7 +468,7 @@ class McpStdioProber:
             res_resp = self._read_jsonrpc_response(proc, timeout=timeout)
             resources = (res_resp.get("result", {}).get("resources", [])) if res_resp else []
 
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return ProbeReport(
                 server_command=command,
                 connection_successful=False,
@@ -479,7 +479,7 @@ class McpStdioProber:
                 try:
                     proc.terminate()
                     proc.wait(timeout=1.0)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     proc.kill()
 
         # Match against knowledge base
@@ -534,7 +534,7 @@ class McpStdioProber:
                         report.latest_version = latest_ver.version
                         if match_result.matched_version:
                             report.is_outdated = parse_version(match_result.matched_version) < parse_version(report.latest_version)
-                    except Exception:  # noqa: BLE001, S110
+                    except Exception:
                         pass
                         
         return report
@@ -614,7 +614,7 @@ class McpHttpProber:
                         else:
                             # Usually endpoint URI comes directly in data for endpoint event
                             sse_queue.put({"endpoint": data_str})
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
                 
         def send_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -725,7 +725,7 @@ class McpHttpProber:
             if res_resp:
                 resources = res_resp.get("result", {}).get("resources", [])
 
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return ProbeReport(
                 server_command=[url],
                 connection_successful=False,

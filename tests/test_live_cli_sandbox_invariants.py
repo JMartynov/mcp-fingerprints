@@ -73,7 +73,7 @@ def test_credential_sanitization_child_process():
     script = "import os, json; print(json.dumps(dict(os.environ)))"
     clean_env = sanitize_environment(env)
     
-    proc = subprocess.run([sys.executable, "-c", script], env=clean_env, capture_output=True, text=True)
+    proc = subprocess.run([sys.executable, "-c", script], env=clean_env, capture_output=True, text=True, check=False)
     child_env = json.loads(proc.stdout)
     
     assert "AWS_SECRET_ACCESS_KEY" not in child_env
@@ -222,7 +222,7 @@ for line in sys.stdin:
         proc = subprocess.run([
             sys.executable, "-m", "mcp_fingerprints.cli", "validate-protocol",
             sys.executable, "valid_server.py"
-        ], capture_output=True, text=True)
+        ], capture_output=True, text=True, check=False)
         assert proc.returncode == 0, f"Expected valid server to return 0, got {proc.returncode}. Out: {proc.stdout} Err: {proc.stderr}"
         assert "Protocol Conformance: PASS" in proc.stdout
         
@@ -230,14 +230,14 @@ for line in sys.stdin:
         proc_invalid = subprocess.run([
             sys.executable, "-m", "mcp_fingerprints.cli", "validate-protocol",
             sys.executable, "invalid_server.py"
-        ], capture_output=True, text=True)
+        ], capture_output=True, text=True, check=False)
         assert proc_invalid.returncode == 1, "Expected invalid server to return exit code 1"
         assert "FAIL" in proc_invalid.stdout or "FAIL" in proc_invalid.stderr
         
         # 3. Missing parameters
         proc_missing = subprocess.run([
             sys.executable, "-m", "mcp_fingerprints.cli", "validate-protocol"
-        ], capture_output=True, text=True)
+        ], capture_output=True, text=True, check=False)
         assert proc_missing.returncode != 0
         
     finally:

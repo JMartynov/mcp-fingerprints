@@ -101,11 +101,10 @@ def validate_against_template(data: dict[str, Any], path_desc: str) -> list[str]
 
     # 2. Top-Level Optional Fields
     for field_name, expected_type in PASSPORT_TEMPLATE["optional_fields"].items():
-        if field_name in data and data[field_name] is not None:
-            if not isinstance(data[field_name], expected_type):
-                errors.append(
-                    f"{path_desc}: Optional field '{field_name}' must be {expected_type}, got {type(data[field_name])}"
-                )
+        if field_name in data and data[field_name] is not None and not isinstance(data[field_name], expected_type):
+            errors.append(
+                f"{path_desc}: Optional field '{field_name}' must be {expected_type}, got {type(data[field_name])}"
+            )
 
     # 3. PURL & Ecosystem Format
     purl = data.get("purl", "")

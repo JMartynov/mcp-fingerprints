@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Re-index and re-create passports for all Go MCP servers in the catalog.
 Uses the upgraded Go AST parser (with PR #38 composite literal parsing, Go map/slice schemas, and constant name resolution),

@@ -60,7 +60,7 @@ class TestParallelSynchronizer(unittest.TestCase):
             return []
 
         def merge_side_effect(package_name, ecosystem, existing_spec):
-            if current := [
+            if [
                 t for t in mock_extract.mock_calls if t.args[0] == package_name
             ]:
                 # If extract was called and returned tools, simulate merged_spec with tools

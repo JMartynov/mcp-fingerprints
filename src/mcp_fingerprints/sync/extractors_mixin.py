@@ -302,20 +302,19 @@ class ExtractorsSyncMixin:
                     if not name.endswith((".js", ".mjs", ".ts")):
                         continue
                     parts = name.split("/")
-                    if len(parts) >= 2 and parts[0] == "package":
-                        if parts[1] in ("dist", "build", "src", "lib", "bin") or len(parts) == 2:
-                            f_obj = tar.extractfile(member)
-                            if f_obj:
-                                code = f_obj.read(500 * 1024).decode("utf-8", errors="ignore")
-                                g_conns, g_caps = self._detect_remote_gateway(code)
-                                if g_conns and package_name not in self._last_detected_gateway:
-                                    self._last_detected_gateway[package_name] = (g_conns, g_caps)
-                                tools = parse_typescript_mcp_ast(code)
-                                for t in tools:
-                                    sanitized = sanitize_tool_definition(t)
-                                    if sanitized and sanitized.get("name") not in seen_tool_names:
-                                        seen_tool_names.add(sanitized.get("name"))
-                                        extracted_tools.append(sanitized)
+                    if len(parts) >= 2 and parts[0] == "package" and (parts[1] in ("dist", "build", "src", "lib", "bin") or len(parts) == 2):
+                        f_obj = tar.extractfile(member)
+                        if f_obj:
+                            code = f_obj.read(500 * 1024).decode("utf-8", errors="ignore")
+                            g_conns, g_caps = self._detect_remote_gateway(code)
+                            if g_conns and package_name not in self._last_detected_gateway:
+                                self._last_detected_gateway[package_name] = (g_conns, g_caps)
+                            tools = parse_typescript_mcp_ast(code)
+                            for t in tools:
+                                sanitized = sanitize_tool_definition(t)
+                                if sanitized and sanitized.get("name") not in seen_tool_names:
+                                    seen_tool_names.add(sanitized.get("name"))
+                                    extracted_tools.append(sanitized)
 
                 if extracted_tools:
                     return extracted_tools
@@ -492,13 +491,13 @@ class ExtractorsSyncMixin:
                             if isinstance(exports, str):
                                 dynamic_paths.append(exports)
                             elif isinstance(exports, dict):
-                                def get_export_paths(d):
+                                def get_export_paths(d: dict[str, Any], out: list[Any]) -> None:
                                     for v in d.values():
                                         if isinstance(v, str):
-                                            dynamic_paths.append(v)
+                                            out.append(v)
                                         elif isinstance(v, dict):
-                                            get_export_paths(v)
-                                get_export_paths(exports)
+                                            get_export_paths(v, out)
+                                get_export_paths(exports, dynamic_paths)
                         
                         for p in dynamic_paths:
                             if not isinstance(p, str):

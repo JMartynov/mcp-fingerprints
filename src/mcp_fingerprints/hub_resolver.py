@@ -56,7 +56,7 @@ def _fetch_json(url: str, timeout: int = 5) -> dict:
             ctx.verify_mode = ssl.CERT_NONE
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as response:
                 return json.loads(response.read().decode())
-        raise e
+        raise
 
 def resolve_pypi_repository(package_name: str) -> str | None:
     """Query PyPI for package metadata to find the GitHub URL."""
