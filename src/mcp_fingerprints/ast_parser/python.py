@@ -254,11 +254,6 @@ class FastMcpAstVisitor(ast.NodeVisitor):
         self._current_module_body: list[ast.stmt] = []
 
 
-    def visit_Module(self, node: ast.Module) -> None:
-        self._current_module_body = node.body
-        self._current_module_node = node
-        self.generic_visit(node)
-
     def visit_Assign(self, node: ast.Assign) -> None:
         for target in node.targets:
             if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant):
@@ -373,6 +368,8 @@ class FastMcpAstVisitor(ast.NodeVisitor):
 
     def visit_Module(self, node: ast.Module) -> None:
         """First pass to discover Pydantic models."""
+        self._current_module_body = node.body
+        self._current_module_node = node
         for stmt in node.body:
             if isinstance(stmt, ast.ClassDef):
                 is_pydantic = False
