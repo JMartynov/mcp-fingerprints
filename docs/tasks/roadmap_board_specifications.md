@@ -714,7 +714,7 @@ The objective is to implement a hierarchical directory structure (partitioning) 
 ## 24. Resilient Network Ingestion Engine (`tenacity` & HTTP 429 Queues)
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXnc`
 - **Category**: Ingestion & Resilience
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Currently, the ingestion engine in `mcp_fingerprints` (specifically when downloading and verifying MCP repositories or interacting with external package registries) lacks robust handling of transient network failures and rate limits. The current implementation can fail pipelines when encountering HTTP 429 (Too Many Requests) or HTTP 500 errors.
@@ -751,7 +751,7 @@ Run `uv run python -c "from mcp_fingerprints.ingestion_engine import fetch_with_
 ## 25. Automated Semantic Embeddings Cache CI Synchronization
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXqA`
 - **Category**: CI/CD & Automation
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 The `mcp_fingerprints` repository includes a pre-computed semantic embeddings index (`data/embeddings.npz`) for MCP tool fingerprints using `fastembed` and `numpy`. Currently, this cache must be manually updated when new fingerprints are added.
@@ -783,7 +783,7 @@ Run `uv sync --all-extras` then manually add a dummy fingerprint to `data/finger
 ## 26. Interactive Terminal Setup Wizard (`mcp-fingerprints init`)
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXsQ`
 - **Category**: Developer Experience
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints.cli` provides powerful commands, onboarding new users requires them to manually configure their environments or learn complex flags. 
@@ -816,7 +816,7 @@ Run `uv run mcp-fingerprints init` in a real terminal. Answer the prompts intera
 ## 27. First-Class Zed, Cline & Windsurf Native Config Exporters
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXuM`
 - **Category**: Developer Experience
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Currently, `mcp_fingerprints` primarily supports exporting client configurations for generic environments or Claude Desktop.
@@ -846,7 +846,7 @@ Create a dummy `zed_config.jsonc` file with comments. Run `uv run mcp-fingerprin
 ## 28. Web Catalog Offline PWA & Search Virtualization
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXwo`
 - **Category**: Web & Frontend
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 The static web catalog (`web/`) is currently a basic vanilla JS implementation. As the catalog grows to hundreds or thousands of fingerprints, DOM rendering can become slow. Furthermore, offline access is not supported.
@@ -879,7 +879,7 @@ Use `uv run python scripts/generate_web_catalog.py`. Start a local HTTP server (
 ## 29. True Isolated Container Sandbox with Dual Support for BOTH Docker and Incus (`--probe-runtime --sandbox=[auto|docker|incus|incus-vm|host]`)
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXzE`
 - **Category**: Security & Sandboxing
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints` extracts static AST data efficiently, the current runtime probe (`probe` command) executes servers directly via `stdio` using standard library `subprocess`. Even with environment sanitization, running untrusted or closed-source MCP server binaries directly on the host poses significant security risks.
@@ -916,7 +916,7 @@ Ensure Docker is running locally. Run `uv run mcp-fingerprints probe --sandbox=d
 ## 30. SARIF Export for GitHub Code Scanning (`audit-config --format sarif`)
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYX1U`
 - **Category**: Integration & Ecosystem
-- **Status**: Backlog
+- **Status**: Archived (Superseded by Task 36 — pure structural-only scope; security/SARIF belongs in `verityredteam-free` / `verityredteam`)
 
 ### 1. Architectural Context & Technical Objective
 The current configuration auditing (`audit-config`) command provides basic JSON or terminal output. To seamlessly integrate `mcp_fingerprints` into enterprise CI/CD pipelines and issue management workflows (like GitHub Advanced Security Code Scanning), it needs to export structural risk findings in the standard SARIF (Static Analysis Results Interchange Format) format.
@@ -948,7 +948,7 @@ Run `uv run mcp-fingerprints audit-config --config my_config.json --format sarif
 ## 31. MCP Server Software Bill of Materials (SBOM / CycloneDX)
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYX3s`
 - **Category**: Integration & Ecosystem
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints` tracks the structural layout of MCP servers via passports, it does not currently generate standard Software Bill of Materials (SBOMs) for the servers themselves.
@@ -980,7 +980,7 @@ Run `uv run mcp-fingerprints sbom my-mcp-server --format cyclonedx > sbom.json`.
 ## 32. Strict JSON-RPC 2.0 & MCP Protocol Conformance Validator
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYX6A`
 - **Category**: Validation & Conformance
-- **Status**: Backlog
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 The Model Context Protocol operates over JSON-RPC 2.0 via `stdio` or HTTP/SSE. Currently, `mcp_fingerprints` assumes servers behave correctly during extraction or probing.
@@ -1265,7 +1265,7 @@ Implement an automated sync update delta tracker (`src/mcp_fingerprints/delta_tr
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhBf5xA`
 - **Draft Issue ID**: `DI_lAHOD-xmQM4BmPbTzgLZvts`
 - **Category**: Discovery & Client Workflows
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Implement automated configuration discovery (`src/mcp_fingerprints/config_scanner.py`) across local developer workstations. Traverses standard OS and client paths (Claude Desktop, Cursor global `~/.cursor/mcp.json`, project-level `.cursor/mcp.json`, Windsurf, Zed, Cline) to parse declared MCP servers. Connects to and probes active servers via `stdio` or HTTP/SSE, extracts runtime schemas, matches them against the passport knowledge base, and outputs both a clean terminal summary table and a structured JSON schema inventory.
@@ -1296,7 +1296,7 @@ Implement automated configuration discovery (`src/mcp_fingerprints/config_scanne
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhBf5yM`
 - **Draft Issue ID**: `DI_lAHOD-xmQM4BmPbTzgLZvtw`
 - **Category**: Asset Integrity & Governance
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Implement stateful snapshot persistence and differential comparison (`src/mcp_fingerprints/snapshot_diff.py`). Persists the determined local machine schema inventory to a versioned snapshot file (e.g. `mcp-inventory.json`) and compares subsequent scans against this baseline to report newly added servers, uninstalled servers, and mutated/drifted tool schemas or package versions.
@@ -1327,7 +1327,7 @@ Implement stateful snapshot persistence and differential comparison (`src/mcp_fi
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhBf5zM`
 - **Draft Issue ID**: `DI_lAHOD-xmQM4BmPbTzgLZvt0`
 - **Category**: Core Engine & SDK Integration
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Implement native HTTP/SSE and Streamable HTTP probing (`McpHttpProber` in `src/mcp_fingerprints/prober.py`) using Python's standard library (`urllib.request` / `http.client`) with zero heavy networking dependencies. Unify `stdio` and `http` probing under a single interface and expose a public Python SDK (`identify_stdio`, `identify_http`, `McpIdentifier`) in `mcp_fingerprints/__init__.py` for seamless embedding into AI gateways, proxies, and automation harnesses.
@@ -1358,7 +1358,7 @@ Implement native HTTP/SSE and Streamable HTTP probing (`McpHttpProber` in `src/m
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhBf50E`
 - **Draft Issue ID**: `DI_lAHOD-xmQM4BmPbTzgLZvt8`
 - **Category**: User Experience & Reporting
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Enrich `ProbeReport` with actionable package metadata from `ServerPackageSpec` (repository URLs, official download/install commands, maintainers, latest registry versions). Implement flexible output formatting across CLI commands: `--format short` (1-to-3 line compact summary for CI / prompt alerts), `--format long` (full schema & drift report), `--format table`, and `--format json`.
@@ -1387,7 +1387,7 @@ Enrich `ProbeReport` with actionable package metadata from `ServerPackageSpec` (
 
 ## 101. Interactive Sandboxed `demo.sh` for All 16 CLI Commands & Env Vars
 - **Category**: Developer Experience & CLI Tooling
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that sets up an ephemeral `mktemp -d` sandbox, launches mock stdio and HTTP/SSE MCP servers, provides an interactive menu as well as a non-interactive `--all` mode, and guarantees 100% clean teardown on exit.
@@ -1413,7 +1413,7 @@ Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that se
 
 ## 102. Live Verification of All CLI Commands, Options & Exit Codes
 - **Category**: Quality Assurance & Invariant Verification
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Author and execute a comprehensive live test suite that verifies every one of the 16 CLI subcommands, their argument combinations, formatting flags (`--format text`, `--format json`, `--format short`, `--format long`), and expected exit codes against real sandboxed processes and mock servers.
@@ -1439,7 +1439,7 @@ Author and execute a comprehensive live test suite that verifies every one of th
 
 ## 103. Update `README.md` with Complete CLI Options, Environment Variables & Real Outputs
 - **Category**: Documentation & Developer Experience
-- **Status**: Todo
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified CLI reference covering all 16 subcommands, resolving existing option discrepancies, documenting all environment variables, and embedding real terminal output snippets captured directly from live sandbox runs.
@@ -1518,7 +1518,7 @@ Commit `6fb94b61` upgraded `actions/upload-pages-artifact` from `@v3` to `@v4` i
 
 ## 106. Task 106: Untrack `web/catalog.json` from Git and Build Dynamically in CI
 - **Category**: CI/CD & Repository Hygiene
-- **Status**: In Progress
+- **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
 Even after Task 105 slimmed historical `versions` entries in `web/catalog.json`, the compiled file remains `~46.64 MiB` (`48,902,783` bytes), approaching GitHub's `50 MB` warning threshold and bloating Git history on every daily sync. Because `web/catalog.json` is a purely derived build artifact from `data/fingerprints/*.json` via `scripts/generate_web_catalog.py`, it should be untracked from Git and generated dynamically in CI (`e2e.yml`, `daily_sync.yml`, `deploy_pages.yml`) while preserving the `$0` GitHub Free budget and leaving `web/app.js`, `web/index.html`, `web/sw.js`, and `passports.json.gz` untouched.
