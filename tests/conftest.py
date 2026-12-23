@@ -1,6 +1,7 @@
-import sys
 import socket
+import sys
 from pathlib import Path
+
 import pytest
 
 # Add project root to PYTHONPATH so tests can import from 'scripts'

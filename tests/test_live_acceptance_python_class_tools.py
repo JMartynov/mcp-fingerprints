@@ -1,8 +1,8 @@
 import json
-import pytest
+
 from mcp_fingerprints.ast_parser import parse_python_mcp_ast
-from mcp_fingerprints.schema_validator import PassportSchemaValidator
 from mcp_fingerprints.models import ServerPackageSpec
+from mcp_fingerprints.schema_validator import PassportSchemaValidator
 
 MOCK_OUROBOROS_CODE = """
 class OuroborosEvaluateTool(MCPToolDefinition):

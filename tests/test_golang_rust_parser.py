@@ -1,7 +1,7 @@
 from mcp_fingerprints.ast_parser import (
     parse_golang_mcp_code,
-    parse_rust_mcp_code,
     parse_mcp_source_code,
+    parse_rust_mcp_code,
 )
 
 

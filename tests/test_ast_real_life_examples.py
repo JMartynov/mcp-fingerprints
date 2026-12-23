@@ -1,7 +1,8 @@
 """Real-life MCP test suite and parser ground truth."""
 
 import unittest
-from mcp_fingerprints.ast_parser import parse_typescript_mcp_ast, parse_python_mcp_ast
+
+from mcp_fingerprints.ast_parser import parse_python_mcp_ast, parse_typescript_mcp_ast
 
 
 class TestAstRealLifeExamples(unittest.TestCase):

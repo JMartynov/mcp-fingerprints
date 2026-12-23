@@ -1,13 +1,16 @@
 import json
+import tempfile
 import threading
+import unittest
 from pathlib import Path
 from unittest import mock
-import unittest
-import tempfile
 
+from mcp_fingerprints.models import (
+    ServerPackageSpec,
+    ToolContractSignature,
+    VersionFingerprint,
+)
 from mcp_fingerprints.synchronizer import PassportSynchronizer
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
-from mcp_fingerprints.models import ToolContractSignature
 
 
 class TestParallelSynchronizer(unittest.TestCase):

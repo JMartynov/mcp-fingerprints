@@ -1,6 +1,7 @@
-import pytest
-import yaml
 from pathlib import Path
+
+import yaml
+
 
 def test_e2e_workflow_syntax():
     workflow_path = Path(".github/workflows/e2e.yml")

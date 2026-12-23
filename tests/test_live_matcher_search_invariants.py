@@ -1,26 +1,23 @@
-import pytest
-import time
 import json
-from pathlib import Path
+import time
 from unittest.mock import patch
 
-from mcp_fingerprints.models import (
-    ServerPackageSpec,
-    VersionFingerprint,
-    ToolContractSignature,
-    PromptSignature,
-    ResourceSignature,
-)
 from mcp_fingerprints.canonicalizer import compute_toolset_canonical_hash
 from mcp_fingerprints.distance import (
-    jaccard_similarity,
     compute_tool_topology_similarity,
-    compute_version_topology_similarity,
-    compute_capability_similarity,
+    jaccard_similarity,
 )
-from mcp_fingerprints.matcher import FingerprintMatcher
 from mcp_fingerprints.index import FingerprintFastIndex
+from mcp_fingerprints.matcher import FingerprintMatcher
+from mcp_fingerprints.models import (
+    PromptSignature,
+    ResourceSignature,
+    ServerPackageSpec,
+    ToolContractSignature,
+    VersionFingerprint,
+)
 from mcp_fingerprints.semantic_search import semantic_search
+
 
 def test_layer_1_exact_cryptographic_matching():
     """Verify O(1) hash lookup via FingerprintFastIndex._by_toolset_hash."""

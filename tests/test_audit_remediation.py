@@ -1,9 +1,12 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
-from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor, map_audit_to_status
-import urllib.request
-import urllib.error
-import urllib.parse
-from unittest.mock import patch, MagicMock
+
+from mcp_fingerprints.deep_zero_tool_auditor import (
+    DeepZeroToolAuditor,
+    map_audit_to_status,
+)
+
 
 @pytest.fixture
 def auditor():
@@ -18,7 +21,6 @@ def test_pypi_url_resolution(auditor):
         # Test audit directly
         # Since it actually tries to hit github in audit, let's mock it to prevent external calls.
         # Actually it's easier to just mock urllib.request.urlopen completely.
-        pass
 
 def test_unresolved_source_mapping():
     server = {"name": "test", "ecosystem": "pypi", "tool_count": 5}

@@ -1,6 +1,6 @@
 from mcp_fingerprints.ast_parser import (
-    parse_jvm_mcp_code,
     parse_dotnet_mcp_code,
+    parse_jvm_mcp_code,
     parse_mcp_source_code,
 )
 

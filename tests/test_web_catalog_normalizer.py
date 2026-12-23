@@ -1,5 +1,5 @@
-import pytest
 from scripts.normalize_catalog_tools import normalize_server_item
+
 
 def test_normalize_server_item_with_tool_signatures_in_version():
     item = {

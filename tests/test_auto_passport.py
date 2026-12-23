@@ -1,8 +1,8 @@
-import pytest
-from pathlib import Path
-from mcp_fingerprints.prober import ProbeReport
-from mcp_fingerprints.auto_passport import generate_auto_passport
 import json
+
+from mcp_fingerprints.auto_passport import generate_auto_passport
+from mcp_fingerprints.prober import ProbeReport
+
 
 def test_generate_auto_passport(tmp_path):
     report = ProbeReport(

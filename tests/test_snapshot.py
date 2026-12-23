@@ -1,6 +1,7 @@
 import gzip
 import json
 from pathlib import Path
+
 from mcp_fingerprints.snapshot import build_snapshot
 
 

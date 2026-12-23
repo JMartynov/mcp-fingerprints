@@ -1,6 +1,7 @@
-from mcp_fingerprints.ast_parser import parse_jvm_mcp_code, parse_dotnet_mcp_code
-from mcp_fingerprints.schema_validator import PassportSchemaValidator
 import json
+
+from mcp_fingerprints.ast_parser import parse_dotnet_mcp_code, parse_jvm_mcp_code
+from mcp_fingerprints.schema_validator import PassportSchemaValidator
 
 
 def test_jvm_spring_ai_mcp_parsing():

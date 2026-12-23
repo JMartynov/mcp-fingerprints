@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import ast
 import logging
-import re
 from typing import Any
 
 logger = logging.getLogger("mcp_fingerprints.ast_parser")

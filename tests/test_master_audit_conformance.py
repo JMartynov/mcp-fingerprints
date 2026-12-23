@@ -1,6 +1,7 @@
 import json
 import os
 
+
 def test_master_audit_conformance():
     file_path = "docs/research/master_mcp_ecosystem_audit_1000.json"
     

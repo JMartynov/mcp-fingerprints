@@ -2,8 +2,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 from mcp_fingerprints.synchronizer import PassportSynchronizer
+
 
 class TestDockerPolyglotSync(unittest.TestCase):
     @patch("urllib.request.urlopen")

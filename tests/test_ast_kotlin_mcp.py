@@ -1,5 +1,5 @@
-import pytest
 from mcp_fingerprints.ast_parser import parse_kotlin_mcp_code
+
 
 def test_spring_ai_bean():
     code = """
@@ -103,6 +103,7 @@ def test_class():
     assert res[0]["description"] == "A custom tool"
 
 from mcp_fingerprints.ast_parser import parse_mcp_source_code
+
 
 def test_parse_mcp_source_code_dispatcher():
     code = """

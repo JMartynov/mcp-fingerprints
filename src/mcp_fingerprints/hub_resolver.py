@@ -3,9 +3,9 @@ Hub Link & Missing Repository URL Resolution for PyPI and npm Passports.
 """
 import json
 import ssl
-import urllib.request
 import urllib.error
-import socket
+import urllib.request
+
 
 def normalize_github_url(url: str) -> str:
     """Clean and normalize a GitHub repository URL."""
@@ -15,8 +15,7 @@ def normalize_github_url(url: str) -> str:
     url = url.strip()
     
     # Handle git+ prefixes
-    if url.startswith("git+"):
-        url = url[4:]
+    url = url.removeprefix("git+")
     if url.startswith("git://"):
         url = "https://" + url[6:]
     if url.startswith("ssh://git@"):
@@ -27,8 +26,7 @@ def normalize_github_url(url: str) -> str:
         url = "https://github.com/" + url[15:]
         
     # Remove .git suffix
-    if url.endswith(".git"):
-        url = url[:-4]
+    url = url.removesuffix(".git")
         
     # Handle npm github shorthand like github:user/repo
     if url.startswith("github:"):
@@ -69,7 +67,7 @@ def resolve_pypi_repository(package_name: str) -> str | None:
         
         # Check specific keys in order of preference
         for key in ["Source", "Repository", "Code", "Homepage"]:
-            if key in project_urls and project_urls[key]:
+            if project_urls.get(key):
                 val = project_urls[key]
                 if "github.com" in val:
                     return normalize_github_url(val)
@@ -79,7 +77,7 @@ def resolve_pypi_repository(package_name: str) -> str | None:
         if homepage and "github.com" in homepage:
             return normalize_github_url(homepage)
             
-    except (urllib.error.URLError, json.JSONDecodeError, socket.timeout):
+    except (TimeoutError, urllib.error.URLError, json.JSONDecodeError):
         pass
         
     return None
@@ -105,7 +103,7 @@ def resolve_npm_repository(package_name: str) -> str | None:
         if homepage and isinstance(homepage, str) and "github.com" in homepage:
             return normalize_github_url(homepage)
             
-    except (urllib.error.URLError, json.JSONDecodeError, socket.timeout):
+    except (TimeoutError, urllib.error.URLError, json.JSONDecodeError):
         pass
         
     return None

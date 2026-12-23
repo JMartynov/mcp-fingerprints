@@ -5,15 +5,14 @@ Uses the upgraded Go AST parser (with PR #38 composite literal parsing, Go map/s
 inspects upstream GitHub source code for candidate Go files, extracts tools, and updates data/fingerprints/*.json.
 """
 
-import os
-import sys
 import json
 import re
-import urllib.request
-import urllib.error
 import ssl
+import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # Ensure project root is in PYTHONPATH
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -22,13 +21,14 @@ sys.path.insert(0, str(ROOT_DIR))
 from mcp_fingerprints.ast_parser import parse_golang_mcp_code
 from mcp_fingerprints.canonicalizer import canonicalize_json, compute_sha256
 
+
 def _get_ssl_context() -> ssl.SSLContext:
     try:
         return ssl.create_default_context()
     except Exception:
         return ssl._create_unverified_context()
 
-def get_repo_owner_name(url: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+def get_repo_owner_name(url: str | None) -> tuple[str | None, str | None]:
     if not url:
         return None, None
     m = re.search(r"github\.com/([^/]+)/([^/#?]+)", url)
@@ -48,7 +48,7 @@ def fetch_github_tree(owner: str, repo: str, branch: str = "main") -> list[str]:
     except Exception:
         return []
 
-def fetch_raw_file(owner: str, repo: str, branch: str, path: str) -> Optional[str]:
+def fetch_raw_file(owner: str, repo: str, branch: str, path: str) -> str | None:
     url = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}"
     req = urllib.request.Request(url, headers={"User-Agent": "mcp-fingerprints-reindexer"})
     try:

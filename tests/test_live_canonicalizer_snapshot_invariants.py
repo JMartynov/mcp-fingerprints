@@ -1,17 +1,16 @@
-import pytest
-import os
 import json
+import os
 import random
 import time
-from pathlib import Path
-from dataclasses import FrozenInstanceError
 
-from mcp_fingerprints.canonicalizer import canonicalize_json, compute_toolset_canonical_hash, build_version_fingerprint
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
 from mcp_fingerprints.cache import PassportCacheEngine
+from mcp_fingerprints.canonicalizer import (
+    canonicalize_json,
+    compute_toolset_canonical_hash,
+)
 from mcp_fingerprints.db_engine import EphemeralDBEngine
+from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
 from mcp_fingerprints.snapshot import build_snapshot
-from mcp_fingerprints.data_loader import load_passports
 
 
 def test_canonical_hash_determinism():

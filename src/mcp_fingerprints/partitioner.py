@@ -1,8 +1,8 @@
 import json
 import logging
 import shutil
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 
 logger = logging.getLogger(__name__)
 

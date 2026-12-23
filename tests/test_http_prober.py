@@ -1,8 +1,8 @@
 import json
+import queue
 import threading
 import time
 import unittest
-import queue
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from unittest import mock
@@ -29,7 +29,7 @@ class MockSSEHandler(BaseHTTPRequestHandler):
             for _ in range(50):
                 try:
                     resp = q.get(timeout=0.1)
-                    self.wfile.write(f"data: {json.dumps(resp)}\n\n".encode("utf-8"))
+                    self.wfile.write(f"data: {json.dumps(resp)}\n\n".encode())
                     self.wfile.flush()
                 except queue.Empty:
                     time.sleep(0.05)

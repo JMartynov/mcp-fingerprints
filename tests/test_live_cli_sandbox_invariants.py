@@ -1,17 +1,22 @@
+import json
 import os
+import subprocess
 import sys
 import time
-import json
-import pytest
-import subprocess
 from unittest import mock
 
-from mcp_fingerprints.runtime_sandbox import probe_mcp_server_stdio, sanitize_environment
+import pytest
+
 from mcp_fingerprints.protocol_validator import (
+    ProtocolViolationError,
     validate_jsonrpc_message,
     validate_mcp_handshake,
-    ProtocolViolationError
 )
+from mcp_fingerprints.runtime_sandbox import (
+    probe_mcp_server_stdio,
+    sanitize_environment,
+)
+
 
 def test_subprocess_execution_timeout():
     """

@@ -1,5 +1,5 @@
-import pytest
 from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
+
 
 def test_markdown_exclusions():
     auditor = DeepZeroToolAuditor()

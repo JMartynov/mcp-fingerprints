@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from mcp_fingerprints.config_exporter import export_client_config
-from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
 from mcp_fingerprints.models import ServerPackageSpec
+from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
 
 logger = logging.getLogger("mcp_fingerprints.tui")
 

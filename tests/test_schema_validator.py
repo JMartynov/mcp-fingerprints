@@ -1,6 +1,6 @@
-from mcp_fingerprints.schema_validator import PassportSchemaValidator
 from mcp_fingerprints.canonicalizer import build_version_fingerprint
 from mcp_fingerprints.models import ServerPackageSpec
+from mcp_fingerprints.schema_validator import PassportSchemaValidator
 
 
 def test_schema_validator_catches_invalid_tools() -> None:

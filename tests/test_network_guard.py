@@ -1,7 +1,9 @@
-import pytest
 import socket
-import urllib.request
 import urllib.error
+import urllib.request
+
+import pytest
+
 
 def test_outbound_network_blocked():
     with pytest.raises(RuntimeError) as excinfo:
@@ -37,7 +39,7 @@ def test_network_marker_bypasses_guard():
         # Connect to a non-existent host/port with a timeout just to trigger connect
         s.settimeout(1)
         s.connect(("8.8.8.8", 53))
-    except (socket.timeout, OSError):
+    except (TimeoutError, OSError):
         pass
     except RuntimeError as e:
         pytest.fail(f"Connection with @pytest.mark.network unexpectedly blocked: {e}")

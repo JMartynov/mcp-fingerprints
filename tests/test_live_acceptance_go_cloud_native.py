@@ -1,10 +1,10 @@
-import pytest
 import json
 from pathlib import Path
 
 from mcp_fingerprints.ast_parser import parse_golang_mcp_code
 from mcp_fingerprints.monorepo_prober import match_monorepo_subpackage_dir
 from mcp_fingerprints.schema_validator import PassportSchemaValidator
+
 
 def test_mark3labs_mcp_go_parsing():
     """Test 1: Real mark3labs/mcp-go code snippet parsing."""

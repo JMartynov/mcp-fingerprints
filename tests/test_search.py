@@ -1,6 +1,8 @@
-import pytest
 import json
-from mcp_fingerprints.search import search_passports, format_search_results
+
+import pytest
+
+from mcp_fingerprints.search import format_search_results, search_passports
 
 
 @pytest.fixture

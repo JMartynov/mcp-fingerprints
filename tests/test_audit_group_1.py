@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+
 def test_audit_group_1_json_exists():
     assert Path("docs/research/audit_group_1_rust_systems.json").exists()
 

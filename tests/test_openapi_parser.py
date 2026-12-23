@@ -1,4 +1,5 @@
 import json
+
 from mcp_fingerprints.openapi_parser import parse_openapi_spec
 
 

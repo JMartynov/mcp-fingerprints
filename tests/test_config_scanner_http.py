@@ -1,6 +1,9 @@
 import json
+
 import pytest
+
 from mcp_fingerprints.config_scanner import ConfigScanner
+
 
 @pytest.fixture
 def mock_configs_dir_http(tmp_path):

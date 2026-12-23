@@ -1,8 +1,9 @@
 import pytest
+
 from mcp_fingerprints.protocol_validator import (
+    ProtocolViolationError,
     validate_jsonrpc_message,
     validate_mcp_handshake,
-    ProtocolViolationError,
 )
 
 

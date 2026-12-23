@@ -1,8 +1,7 @@
 """Config Exporter module for generating Claude Desktop and Cursor client configurations."""
 
-from typing import Any
 import re
-
+from typing import Any
 
 SUPPORTED_CLIENTS = ("claude", "cursor", "cline", "zed", "windsurf", "docker")
 

@@ -13,8 +13,8 @@ from unittest.mock import patch
 from mcp_fingerprints.cli import main
 from mcp_fingerprints.models import (
     ServerPackageSpec,
-    VersionFingerprint,
     ToolContractSignature,
+    VersionFingerprint,
 )
 
 

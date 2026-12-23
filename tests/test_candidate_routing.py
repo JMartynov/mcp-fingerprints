@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from mcp_fingerprints.synchronizer import PassportSynchronizer
 from mcp_fingerprints.models import ServerPackageSpec, ToolContractSignature
+from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
 def test_candidate_routing_npm_vs_github(tmp_path: Path):

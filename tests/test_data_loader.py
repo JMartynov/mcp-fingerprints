@@ -1,12 +1,8 @@
 """Tests for multi-tier data loader and snapshot resolution."""
 
-import gzip
-import json
-from pathlib import Path
-import pytest
+from mcp_fingerprints import McpIdentifier
 from mcp_fingerprints.data_loader import get_passports_path, load_passports
 from mcp_fingerprints.matcher import FingerprintMatcher
-from mcp_fingerprints import McpIdentifier
 
 
 def test_get_passports_path_local():

@@ -1,8 +1,9 @@
 import pytest
+
 from mcp_fingerprints.config_exporter import (
-    export_client_config,
-    export_all_client_configs,
     SUPPORTED_CLIENTS,
+    export_all_client_configs,
+    export_client_config,
 )
 
 

@@ -12,20 +12,21 @@ from mcp_fingerprints.canonicalizer import (
     compute_toolset_description_hash,
     extract_tool_signature,
 )
-from mcp_fingerprints.lockfile import (
-    LockfileDocument,
-    check_description_bounds,
-    resolve_lockfile_path,
-    verify_tools_against_lockfile,
-)
+from mcp_fingerprints.config_scanner import ConfigScanner, LocalInventoryReport
 from mcp_fingerprints.crawler import FingerprintGenerator
+from mcp_fingerprints.data_loader import get_passports_path, load_passports
 from mcp_fingerprints.distance import (
     compute_capability_similarity,
     compute_tool_topology_similarity,
     compute_version_topology_similarity,
     jaccard_similarity,
 )
-from mcp_fingerprints.config_scanner import ConfigScanner, LocalInventoryReport
+from mcp_fingerprints.lockfile import (
+    LockfileDocument,
+    check_description_bounds,
+    resolve_lockfile_path,
+    verify_tools_against_lockfile,
+)
 from mcp_fingerprints.matcher import FingerprintMatcher
 from mcp_fingerprints.models import (
     FingerprintMatchResult,
@@ -35,15 +36,18 @@ from mcp_fingerprints.models import (
     ToolContractSignature,
     VersionFingerprint,
 )
-from mcp_fingerprints.snapshot_diff import compare_snapshots, InventorySnapshot
-from mcp_fingerprints.sbom_exporter import SBOMFormat, CycloneDXExporter
-from mcp_fingerprints.sanitizer import sanitize_unicode_text, sanitize_metadata, sanitize_tool_definition
-from mcp_fingerprints.data_loader import get_passports_path, load_passports
-
+from mcp_fingerprints.sanitizer import (
+    sanitize_metadata,
+    sanitize_tool_definition,
+    sanitize_unicode_text,
+)
+from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
+from mcp_fingerprints.snapshot_diff import InventorySnapshot, compare_snapshots
 
 __version__ = "1.6.6"
 
 from mcp_fingerprints.prober import McpProber, ProbeReport
+
 
 class McpIdentifier:
     """Top-level unified MCP identifier for stdio and HTTP."""
@@ -85,27 +89,27 @@ def scan_config_file(path: str | Path, probe_live: bool = True) -> LocalInventor
     return scanner.scan_file(Path(path), probe_live=probe_live)
 
 __all__ = [
-    "compare_snapshots",
-    "InventorySnapshot",
-    "McpIdentifier",
-    "McpProber",
-    "ProbeReport",
-    "identify_stdio",
-    "identify_http",
+    "CANONICALIZER_VERSION",
+    "ConfigScanner",
+    "CycloneDXExporter",
     "FingerprintGenerator",
     "FingerprintMatchResult",
     "FingerprintMatcher",
+    "InventorySnapshot",
+    "LocalInventoryReport",
+    "LockfileDocument",
+    "McpIdentifier",
+    "McpProber",
+    "ProbeReport",
     "PromptSignature",
     "ResourceSignature",
+    "SBOMFormat",
     "ServerPackageSpec",
     "ToolContractSignature",
     "VersionFingerprint",
-    "CANONICALIZER_VERSION",
-    "LockfileDocument",
-    "check_description_bounds",
-    "resolve_lockfile_path",
-    "verify_tools_against_lockfile",
     "build_version_fingerprint",
+    "check_description_bounds",
+    "compare_snapshots",
     "compute_capability_similarity",
     "compute_sha256",
     "compute_tool_topology_similarity",
@@ -113,16 +117,16 @@ __all__ = [
     "compute_toolset_description_hash",
     "compute_version_topology_similarity",
     "extract_tool_signature",
+    "get_passports_path",
+    "identify_http",
+    "identify_stdio",
     "jaccard_similarity",
-    "ConfigScanner",
-    "LocalInventoryReport",
-    "scan_local_configs",
-    "scan_config_file",
-    "SBOMFormat",
-    "CycloneDXExporter",
-    "sanitize_unicode_text",
+    "load_passports",
+    "resolve_lockfile_path",
     "sanitize_metadata",
     "sanitize_tool_definition",
-    "get_passports_path",
-    "load_passports",
+    "sanitize_unicode_text",
+    "scan_config_file",
+    "scan_local_configs",
+    "verify_tools_against_lockfile",
 ]

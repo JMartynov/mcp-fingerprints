@@ -1,8 +1,8 @@
-import pytest
 from mcp_fingerprints.ast_parser import parse_mcp_source_code
-from mcp_fingerprints.openapi_parser import parse_openapi_spec
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
+from mcp_fingerprints.openapi_parser import parse_openapi_spec
 from mcp_fingerprints.sanitizer import sanitize_unicode_text
+
 
 def get_tools(result):
     return getattr(result, "tools", result)

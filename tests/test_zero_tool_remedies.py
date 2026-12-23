@@ -1,9 +1,9 @@
-import pytest
 from mcp_fingerprints.ast_parser import (
     parse_mcp_source_code,
     parse_python_mcp_ast,
-    parse_typescript_mcp_ast
+    parse_typescript_mcp_ast,
 )
+
 
 def test_json_manifest_parser_root_array():
     code = """

@@ -1,7 +1,13 @@
 import json
-import pytest
 from pathlib import Path
-from mcp_fingerprints.config_scanner import ClientConfigLocator, ConfigScanner, LocalInventoryReport
+
+import pytest
+
+from mcp_fingerprints.config_scanner import (
+    ClientConfigLocator,
+    ConfigScanner,
+)
+
 
 @pytest.fixture
 def mock_configs_dir(tmp_path):

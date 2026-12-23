@@ -6,24 +6,24 @@ upgraded regex/AST patterns (e.g., server.registerTool, Tool(name=...)), and upd
 catalog, and cache.
 """
 
-import os
-import sys
-import json
-import re
-import urllib.request
-import urllib.error
-import ssl
 import argparse
+import json
+import os
+import re
+import ssl
+import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # Ensure project root is in PYTHONPATH
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 from mcp_fingerprints.ast_parser import parse_mcp_source_code
-from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
 from mcp_fingerprints.canonicalizer import canonicalize_json, compute_sha256
+from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
 
 # Target Passports for Task 93
 TARGET_PASSPORTS = [
@@ -53,7 +53,7 @@ def _get_ssl_context() -> ssl.SSLContext:
     except Exception:
         return ssl._create_unverified_context()
 
-def get_repo_owner_name(url: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+def get_repo_owner_name(url: str | None) -> tuple[str | None, str | None]:
     """
     Extracts the repository owner and name from a given GitHub URL.
     """
@@ -66,7 +66,7 @@ def get_repo_owner_name(url: Optional[str]) -> tuple[Optional[str], Optional[str
         return owner, repo
     return None, None
 
-def _request_with_backoff(url: str) -> Optional[dict]:
+def _request_with_backoff(url: str) -> dict | None:
     """
     Performs a standard GET request with timeout and SSL fallback.
     Returns parsed JSON on success, None on failure.
@@ -92,7 +92,7 @@ def fetch_github_tree(owner: str, repo: str, branch: str = "main") -> list[str]:
     return [x["path"] for x in data.get("tree", []) 
             if x.get("type") == "blob" and x["path"].lower().endswith(extensions) and not x["path"].endswith(("_test.py", ".test.ts", ".spec.ts"))]
 
-def fetch_raw_file(owner: str, repo: str, branch: str, path: str) -> Optional[str]:
+def fetch_raw_file(owner: str, repo: str, branch: str, path: str) -> str | None:
     url = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}"
     req = urllib.request.Request(url, headers={"User-Agent": "mcp-fingerprints-reindexer"})
     if "GITHUB_TOKEN" in os.environ:
@@ -100,7 +100,7 @@ def fetch_raw_file(owner: str, repo: str, branch: str, path: str) -> Optional[st
     try:
         with urllib.request.urlopen(req, context=_get_ssl_context(), timeout=5.0) as resp:
             return resp.read(1024 * 1024).decode("utf-8", errors="ignore")
-    except Exception as e:
+    except Exception:
         return None
 
 def extract_tools_from_repo(owner: str, repo: str) -> list[dict[str, Any]]:
@@ -239,7 +239,7 @@ def update_passport_tools(passport_path: Path, new_tools: list[dict[str, Any]]) 
 
     return True
 
-def sync_catalog_and_cache(passport_dir: Path, updated_passports: List[str]):
+def sync_catalog_and_cache(passport_dir: Path, updated_passports: list[str]):
     # Sync cache
     cache_path = passport_dir.parent / ".passport_cache.json"
     if cache_path.exists():

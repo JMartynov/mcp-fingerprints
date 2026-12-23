@@ -1,8 +1,8 @@
 from mcp_fingerprints.config_exporter import (
-    patch_jsonc,
-    ZedExporter,
     ClineExporter,
     WindsurfExporter,
+    ZedExporter,
+    patch_jsonc,
 )
 
 

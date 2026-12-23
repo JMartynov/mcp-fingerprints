@@ -1,13 +1,14 @@
 import json
 import urllib.error
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+
 from mcp_fingerprints.canonicalizer import build_version_fingerprint
 from mcp_fingerprints.crawler import FingerprintGenerator
 from mcp_fingerprints.models import ServerPackageSpec
-from mcp_fingerprints.synchronizer import PassportSynchronizer, ArchiveNotFoundError
+from mcp_fingerprints.synchronizer import ArchiveNotFoundError, PassportSynchronizer
 
 
 def test_npm_404_raises_archive_not_found(tmp_path: Path):

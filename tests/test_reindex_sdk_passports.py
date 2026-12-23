@@ -1,13 +1,13 @@
 import json
-import pytest
 from pathlib import Path
-from unittest.mock import patch, mock_open
+from unittest.mock import mock_open, patch
 
 from mcp_fingerprints.reindex_sdk_passports import (
-    get_repo_owner_name,
     extract_tools_from_repo,
-    update_passport_tools
+    get_repo_owner_name,
+    update_passport_tools,
 )
+
 
 def test_get_repo_owner_name():
     owner, repo = get_repo_owner_name("https://github.com/soil-dev/capsulemcp")

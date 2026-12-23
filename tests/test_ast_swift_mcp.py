@@ -1,5 +1,5 @@
-import pytest
-from mcp_fingerprints.ast_parser import parse_swift_mcp_code, parse_mcp_source_code
+from mcp_fingerprints.ast_parser import parse_mcp_source_code, parse_swift_mcp_code
+
 
 def test_swift_struct_mcp_tool():
     code = """

@@ -1,15 +1,17 @@
+import json
 import os
 import shutil
 import subprocess
 import tarfile
 import zipfile
-import yaml
-import pytest
-from unittest.mock import patch, MagicMock
 from pathlib import Path
-from mcp_fingerprints.synchronizer import PassportSynchronizer, ArchiveNotFoundError
-from mcp_fingerprints.models import ServerPackageSpec
-import json
+from unittest.mock import patch
+
+import pytest
+import yaml
+
+from mcp_fingerprints.synchronizer import ArchiveNotFoundError, PassportSynchronizer
+
 
 def test_sdist_and_wheel_generation():
     """Verify that PyPI build artifacts (sdist, wheel) can be successfully generated and contain core modules, schemas, and templates."""

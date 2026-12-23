@@ -1,13 +1,12 @@
 import json
 import os
+import queue
 import subprocess
 import threading
 import time
-import queue
 from typing import Any
 
 from mcp_fingerprints.protocol_validator import (
-    LEGACY_PROTOCOL_VERSION,
     INTERMEDIATE_PROTOCOL_VERSION,
     build_discover_request,
     build_initialize_request,

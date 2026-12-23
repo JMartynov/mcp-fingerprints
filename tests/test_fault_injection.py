@@ -1,11 +1,9 @@
 import json
-import subprocess
-import urllib.error
 import time
+import urllib.error
 from unittest.mock import MagicMock, patch
 
-import pytest
-from mcp_fingerprints.prober import McpStdioProber, McpHttpProber
+from mcp_fingerprints.prober import McpHttpProber, McpStdioProber
 from mcp_fingerprints.runtime_sandbox import probe_mcp_server_stdio
 
 

@@ -1,9 +1,14 @@
-import json
 import gzip
+import json
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+
+from mcp_fingerprints.canonicalizer import (
+    compute_toolset_canonical_hash,
+    extract_tool_signature,
+)
 from mcp_fingerprints.prober import ProbeReport
-from mcp_fingerprints.canonicalizer import extract_tool_signature, compute_toolset_canonical_hash
 
 
 def iter_passports(fingerprints_dir: Path | str) -> Iterator[dict[str, Any]]:

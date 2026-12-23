@@ -44,6 +44,7 @@ def build_snapshot(
     import concurrent.futures
     import os
     import time
+
     from mcp_fingerprints.cache import PassportCacheEngine
 
     start_time = time.time()

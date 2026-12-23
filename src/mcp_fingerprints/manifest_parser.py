@@ -1,7 +1,8 @@
 import json
-from typing import Any, Dict, List
+from typing import Any
 
-def parse_manifest_mcp_tools(code: str) -> List[Dict[str, Any]]:
+
+def parse_manifest_mcp_tools(code: str) -> list[dict[str, Any]]:
     """Parse JSON/YAML tool manifests for tools."""
     tools = []
     

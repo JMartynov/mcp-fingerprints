@@ -1,9 +1,11 @@
 import json
-import pytest
 from pathlib import Path
+
+import pytest
+
 from mcp_fingerprints.partitioner import (
-    partition_path_for_package,
     migrate_to_partitioned_layout,
+    partition_path_for_package,
     scan_partitioned_fingerprints,
 )
 

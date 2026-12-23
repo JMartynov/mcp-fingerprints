@@ -1,10 +1,10 @@
 import asyncio
 import urllib.error
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_fingerprints.ingestion_engine import fetch_with_retry, ResilientIngestionEngine
+from mcp_fingerprints.ingestion_engine import ResilientIngestionEngine, fetch_with_retry
 
 
 class MockHTTPError(urllib.error.HTTPError):

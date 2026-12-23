@@ -6,12 +6,13 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Callable
+from typing import Any
 
 from mcp_fingerprints.matcher import FingerprintMatcher
-from mcp_fingerprints.prober import McpStdioProber, McpHttpProber
+from mcp_fingerprints.prober import McpHttpProber, McpStdioProber
 
 try:
     import yaml
@@ -180,9 +181,7 @@ class ClientRegistry:
 
         # 5. Zed
         zed_paths = []
-        if sys.platform == "darwin":
-            zed_paths.append(home / ".config" / "zed" / "settings.json")
-        elif sys.platform == "linux":
+        if sys.platform == "darwin" or sys.platform == "linux":
             zed_paths.append(home / ".config" / "zed" / "settings.json")
         elif sys.platform == "win32":
              appdata = os.environ.get("LOCALAPPDATA", "")
@@ -216,9 +215,7 @@ class ClientRegistry:
 
         # 8. Goose
         goose_paths = []
-        if sys.platform == "darwin":
-            goose_paths.append(home / ".config" / "goose" / "config.yaml")
-        elif sys.platform == "linux":
+        if sys.platform == "darwin" or sys.platform == "linux":
             goose_paths.append(home / ".config" / "goose" / "config.yaml")
         elif sys.platform == "win32":
             appdata = os.environ.get("LOCALAPPDATA", "")
@@ -286,6 +283,7 @@ class ClientConfigLocator:
 
 
 import subprocess
+
 
 class NpmGlobalScanner:
     """Scanner for globally installed npm and npx MCP servers."""

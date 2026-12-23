@@ -193,6 +193,7 @@ def test_compile_web_catalog_exception_and_sw_injection(tmp_path):
 
 def test_cli_main(monkeypatch, tmp_path):
     import sys
+
     from scripts.generate_web_catalog import main
 
     passports_dir = tmp_path / "passports"

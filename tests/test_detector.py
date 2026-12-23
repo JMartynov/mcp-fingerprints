@@ -1,8 +1,8 @@
 import json
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-from mcp_fingerprints.detector import detect_mcp_stdio, detect_mcp_http, detect_mcp
+from mcp_fingerprints.detector import detect_mcp, detect_mcp_http, detect_mcp_stdio
+
 
 @patch("subprocess.Popen")
 def test_detect_mcp_stdio_success(mock_popen):

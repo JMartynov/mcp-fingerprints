@@ -1,12 +1,15 @@
-import sys
-import unittest.mock
-from pathlib import Path
 import json
+import unittest.mock
+
 import pytest
 
 from mcp_fingerprints.hub import (
-    ActionRegistry, ActionItem, setup_default_registry, run_interactive_hub, get_status_header, save_baseline
+    ActionRegistry,
+    get_status_header,
+    run_interactive_hub,
+    save_baseline,
 )
+
 
 def test_action_registry():
     reg = ActionRegistry()

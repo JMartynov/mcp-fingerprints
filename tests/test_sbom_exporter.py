@@ -1,10 +1,12 @@
-import json
-import uuid
 import pytest
-from pathlib import Path
 
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint, ToolContractSignature
+from mcp_fingerprints.models import (
+    ServerPackageSpec,
+    ToolContractSignature,
+    VersionFingerprint,
+)
 from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
+
 
 @pytest.fixture
 def sample_spec():

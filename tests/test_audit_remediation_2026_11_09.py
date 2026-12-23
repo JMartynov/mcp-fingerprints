@@ -1,6 +1,10 @@
-import pytest
-from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor, map_audit_to_status
 import json
+
+from mcp_fingerprints.deep_zero_tool_auditor import (
+    DeepZeroToolAuditor,
+    map_audit_to_status,
+)
+
 
 def test_exclusion_of_design_plans():
     auditor = DeepZeroToolAuditor()

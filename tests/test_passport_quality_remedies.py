@@ -1,5 +1,5 @@
 import ast
-import pytest
+
 from mcp_fingerprints.ast_parser import FastMcpAstVisitor, parse_golang_mcp_code
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
 from mcp_fingerprints.models import (

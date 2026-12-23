@@ -1,16 +1,16 @@
 import json
+import queue
 import subprocess
 import threading
-import queue
 import time
-import urllib.request
 import urllib.error
+import urllib.request
 from typing import Any
 
 from mcp_fingerprints.protocol_validator import (
+    INTERMEDIATE_PROTOCOL_VERSION,
     LATEST_PROTOCOL_VERSION,
     LEGACY_PROTOCOL_VERSION,
-    INTERMEDIATE_PROTOCOL_VERSION,
     build_discover_request,
     build_initialize_request,
     is_discover_unsupported_error,

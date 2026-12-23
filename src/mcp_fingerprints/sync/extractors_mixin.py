@@ -2,39 +2,26 @@
 
 from __future__ import annotations
 
-import concurrent.futures
-import datetime
 import io
 import json
-import os
 import re
-import signal
 import sys
 import tarfile
-import threading
-import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 from typing import Any
-from packaging.version import InvalidVersion, parse as parse_version
 
 from mcp_fingerprints.ast_parser import (
     parse_mcp_source_code,
     parse_python_mcp_ast_bundle,
     parse_typescript_mcp_ast,
 )
-from mcp_fingerprints.canonicalizer import build_version_fingerprint
-from mcp_fingerprints.crawler import FingerprintGenerator
-from mcp_fingerprints.crawler.maven_central import EnterpriseIndexer
-from mcp_fingerprints.crawler.pkg_go_dev import search_pkg_go_dev
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
-from mcp_fingerprints.mcp_classifier import McpServerValidator, sanitize_tool_definition
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
+from mcp_fingerprints.mcp_classifier import sanitize_tool_definition
 from mcp_fingerprints.monorepo_prober import match_monorepo_subpackage_dir
 from mcp_fingerprints.openapi_parser import parse_openapi_spec
-from mcp_fingerprints.runtime_sandbox import probe_mcp_server_stdio
-from .http_client import ArchiveNotFoundError, _create_ssl_context, fetch_json, logger
+
+from .http_client import ArchiveNotFoundError, _create_ssl_context, logger
 
 
 def _sync_attr(name: str, fallback: Any) -> Any:

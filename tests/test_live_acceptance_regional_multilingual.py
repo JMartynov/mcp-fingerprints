@@ -1,8 +1,13 @@
-import pytest
 import json
 from pathlib import Path
-from mcp_fingerprints.sanitizer import sanitize_unicode_text, sanitize_metadata, sanitize_tool_definition
+
+from mcp_fingerprints.sanitizer import (
+    sanitize_metadata,
+    sanitize_tool_definition,
+    sanitize_unicode_text,
+)
 from mcp_fingerprints.schema_validator import PassportSchemaValidator
+
 
 def test_sanitize_preserves_cjk():
     tool = {
@@ -33,8 +38,9 @@ def test_sanitize_metadata():
     assert sanitized["other"] == "untouched\x00"
 
 def test_multilingual_query_expansion():
+    from unittest.mock import patch
+
     from mcp_fingerprints.synchronizer import PassportSynchronizer
-    from unittest.mock import patch, MagicMock
     
     synchronizer = PassportSynchronizer(output_dir=Path("tmp"))
     

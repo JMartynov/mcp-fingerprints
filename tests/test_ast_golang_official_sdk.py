@@ -1,5 +1,5 @@
-import pytest
 from mcp_fingerprints.ast_parser import parse_golang_mcp_code
+
 
 def test_inline_string_literal():
     code = """

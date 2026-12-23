@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+
 from mcp_fingerprints.ast_parser import (
     AstBundleResult,
     parse_python_mcp_ast,

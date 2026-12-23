@@ -1,6 +1,6 @@
-from pathlib import Path
 import json
-import pytest
+from pathlib import Path
+
 
 def test_passport_dataset_sanitization():
     """Verify all passport JSON files are sanitized of security profile and vulnerability keys."""

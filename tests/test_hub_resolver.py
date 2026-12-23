@@ -1,17 +1,15 @@
 import json
 import ssl
-import socket
 import urllib.error
-from unittest.mock import patch, MagicMock
-
-import pytest
+from unittest.mock import MagicMock, patch
 
 from mcp_fingerprints.hub_resolver import (
-    normalize_github_url,
-    resolve_pypi_repository,
-    resolve_npm_repository,
     _fetch_json,
+    normalize_github_url,
+    resolve_npm_repository,
+    resolve_pypi_repository,
 )
+
 
 def test_normalize_github_url():
     assert normalize_github_url("git+https://github.com/user/repo.git") == "https://github.com/user/repo"
@@ -90,7 +88,7 @@ def test_resolve_pypi_repository_errors(mock_fetch):
     mock_fetch.side_effect = json.JSONDecodeError("msg", "doc", 0)
     assert resolve_pypi_repository("my-pkg") is None
 
-    mock_fetch.side_effect = socket.timeout("timeout")
+    mock_fetch.side_effect = TimeoutError("timeout")
     assert resolve_pypi_repository("my-pkg") is None
 
 @patch("mcp_fingerprints.hub_resolver._fetch_json")

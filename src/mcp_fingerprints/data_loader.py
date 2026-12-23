@@ -5,10 +5,8 @@ from __future__ import annotations
 import gzip
 import json
 import logging
-import os
 import urllib.request
 from pathlib import Path
-from typing import Dict
 
 from mcp_fingerprints.models import ServerPackageSpec
 
@@ -70,7 +68,7 @@ def get_passports_path(download_if_missing: bool = True) -> Path:
 def load_passports(
     target_dir_or_path: Path | str | bool | None = None,
     download_if_missing: bool = True,
-) -> Dict[str, ServerPackageSpec]:
+) -> dict[str, ServerPackageSpec]:
     """Load all server passports into an in-memory dictionary of ServerPackageSpec."""
     if isinstance(target_dir_or_path, bool):
         download_if_missing = target_dir_or_path
@@ -80,7 +78,7 @@ def load_passports(
     else:
         target_path = get_passports_path(download_if_missing=download_if_missing)
 
-    passports: Dict[str, ServerPackageSpec] = {}
+    passports: dict[str, ServerPackageSpec] = {}
 
     if target_path.is_dir():
         for j_file in target_path.rglob("*.json"):

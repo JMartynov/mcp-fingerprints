@@ -1,5 +1,5 @@
-import pytest
 from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
+
 
 def test_json_manifest():
     auditor = DeepZeroToolAuditor()
@@ -110,8 +110,9 @@ def test_skip_secondary_markdown_tables():
     assert tools[0]["format"] == "Markdown Table"
 
 def test_smithery_url_resolution_pypi(monkeypatch):
-    import urllib.request
     import json
+    import urllib.request
+
     from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
     
     class MockResponse:
@@ -171,8 +172,8 @@ def test_markdown_table_tool_extraction():
     assert tools[1]["name"] == "read_file"
 
 def test_smithery_url_fallback_resolution(monkeypatch):
-    import urllib.request
     import json
+    import urllib.request
     
     class MockResponse:
         def read(self):
@@ -233,8 +234,8 @@ def test_remote_gateway_zero_tool_enforcement():
 
 
 def test_framework_sdk_classification_override(monkeypatch):
-    import urllib.request
     import json
+    import urllib.request
     
     class MockResponse:
         def __init__(self, data):

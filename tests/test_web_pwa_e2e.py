@@ -1,12 +1,12 @@
 import re
-import pytest
-import subprocess
-import time
 import socket
-import urllib.request
 import threading
-from http.server import SimpleHTTPRequestHandler, HTTPServer
+import time
+import urllib.request
+from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
+
+import pytest
 
 WEB_DIR = Path(__file__).parent.parent / "web"
 HOST = "127.0.0.1"
@@ -69,6 +69,7 @@ def web_server_url():
     server.stop()
 
 from playwright.sync_api import Page, expect
+
 
 @pytest.mark.integration
 def test_pwa_service_worker_offline_capability(page: Page, web_server_url: str):

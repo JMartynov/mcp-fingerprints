@@ -7,7 +7,6 @@ and manifest configurations without dropping critical data.
 
 from __future__ import annotations
 
-
 from mcp_fingerprints.canonicalizer import (
     extract_tool_signature,
 )

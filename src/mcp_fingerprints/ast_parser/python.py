@@ -289,11 +289,7 @@ class FastMcpAstVisitor(ast.NodeVisitor):
 
         # Handle low-level Tool(name="...", description="...", inputSchema={...})
         is_tool_call = False
-        if isinstance(func, ast.Name) and func.id in ("Tool", "types_Tool", "MCPToolDefinition", "ToolDefinition", "MCPTool"):
-            is_tool_call = True
-        elif isinstance(func, ast.Attribute) and func.attr in ("Tool", "MCPToolDefinition", "ToolDefinition", "MCPTool"):
-            is_tool_call = True
-        elif isinstance(func, ast.Attribute) and func.attr == "add_tool" and isinstance(func.value, ast.Name) and func.value.id in ("mcp", "server"):
+        if isinstance(func, ast.Name) and func.id in ("Tool", "types_Tool", "MCPToolDefinition", "ToolDefinition", "MCPTool") or isinstance(func, ast.Attribute) and func.attr in ("Tool", "MCPToolDefinition", "ToolDefinition", "MCPTool") or isinstance(func, ast.Attribute) and func.attr == "add_tool" and isinstance(func.value, ast.Name) and func.value.id in ("mcp", "server"):
             is_tool_call = True
 
         if is_tool_call:
@@ -381,10 +377,7 @@ class FastMcpAstVisitor(ast.NodeVisitor):
             if isinstance(stmt, ast.ClassDef):
                 is_pydantic = False
                 for base in stmt.bases:
-                    if isinstance(base, ast.Name) and base.id == "BaseModel":
-                        is_pydantic = True
-                        break
-                    elif isinstance(base, ast.Attribute) and base.attr == "BaseModel":
+                    if isinstance(base, ast.Name) and base.id == "BaseModel" or isinstance(base, ast.Attribute) and base.attr == "BaseModel":
                         is_pydantic = True
                         break
 

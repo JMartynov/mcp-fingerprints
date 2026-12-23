@@ -1,25 +1,24 @@
+import json
+import sys
+from unittest.mock import MagicMock, patch
+
 import pytest
+
+from mcp_fingerprints.cli import main as cli_main
+from mcp_fingerprints.detector import detect_mcp_http, detect_mcp_stdio
+from mcp_fingerprints.prober import McpHttpProber, McpStdioProber
 from mcp_fingerprints.protocol_validator import (
-    SUPPORTED_PROTOCOL_VERSIONS,
-    LATEST_PROTOCOL_VERSION,
     INTERMEDIATE_PROTOCOL_VERSION,
+    LATEST_PROTOCOL_VERSION,
     LEGACY_PROTOCOL_VERSION,
+    SUPPORTED_PROTOCOL_VERSIONS,
+    ProtocolViolationError,
     build_discover_request,
     build_initialize_request,
     is_discover_unsupported_error,
     validate_mcp_handshake,
-    ProtocolViolationError,
 )
-from mcp_fingerprints.prober import McpStdioProber, McpHttpProber
-from mcp_fingerprints.detector import detect_mcp_stdio, detect_mcp_http
 from mcp_fingerprints.runtime_sandbox import probe_mcp_server_stdio
-from mcp_fingerprints.cli import main as cli_main
-from unittest.mock import patch, MagicMock
-import sys
-import json
-import subprocess
-import io
-import urllib.request
 
 
 def test_constants():
@@ -269,7 +268,7 @@ def test_cli_detect_format(capsys):
             mock_urlopen.return_value = mock_ctx
             try:
                 cli_main()
-            except SystemExit as e:
+            except SystemExit:
                 pass
             captured = capsys.readouterr()
             out = json.loads(captured.out)
@@ -282,7 +281,7 @@ def test_cli_detect_format(capsys):
             mock_urlopen.return_value = mock_ctx
             try:
                 cli_main()
-            except SystemExit as e:
+            except SystemExit:
                 pass
             captured = capsys.readouterr()
             assert "Target:    http://example.com/mcp" in captured.out

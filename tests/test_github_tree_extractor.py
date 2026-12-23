@@ -1,7 +1,8 @@
 import json
 import urllib.error
 import urllib.request
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
@@ -27,11 +28,11 @@ def test_github_tree_modular_submodules_merging(mock_urlopen):
             mock_resp.read.return_value = json.dumps(tree_data).encode("utf-8")
         elif "raw.githubusercontent.com/owner/repo/main/src/tools/express.ts" in url:
             mock_resp.read.return_value = (
-                'server.tool("express_tool", "Express Tool", {});'.encode("utf-8")
+                b'server.tool("express_tool", "Express Tool", {});'
             )
         elif "raw.githubusercontent.com/owner/repo/main/src/tools/platform.ts" in url:
             mock_resp.read.return_value = (
-                'server.tool("platform_tool", "Platform Tool", {});'.encode("utf-8")
+                b'server.tool("platform_tool", "Platform Tool", {});'
             )
         else:
             mock_resp.status = 404
@@ -74,15 +75,11 @@ def test_github_tree_python_package_structure(mock_urlopen):
             "raw.githubusercontent.com/schemabrain/mcp/main/schemabrain/mcp/server.py"
             in url
         ):
-            mock_resp.read.return_value = '@server.tool()\ndef schemabrain_tool():\n    """Schemabrain Tool"""\n    pass'.encode(
-                "utf-8"
-            )
+            mock_resp.read.return_value = b'@server.tool()\ndef schemabrain_tool():\n    """Schemabrain Tool"""\n    pass'
         elif (
             "raw.githubusercontent.com/schemabrain/mcp/main/tools/audio_tools.py" in url
         ):
-            mock_resp.read.return_value = '@server.tool()\ndef audio_tool():\n    """Audio Tool"""\n    pass'.encode(
-                "utf-8"
-            )
+            mock_resp.read.return_value = b'@server.tool()\ndef audio_tool():\n    """Audio Tool"""\n    pass'
         else:
             mock_resp.status = 404
 
@@ -117,7 +114,7 @@ def test_github_tree_rate_limit_fallback(mock_urlopen):
             mock_resp.status = 404
         elif "raw.githubusercontent.com/owner/repo/main/src/server.ts" in url:
             mock_resp.read.return_value = (
-                'server.tool("fallback_tool", "Fallback Tool", {});'.encode("utf-8")
+                b'server.tool("fallback_tool", "Fallback Tool", {});'
             )
         else:
             mock_resp.status = 404

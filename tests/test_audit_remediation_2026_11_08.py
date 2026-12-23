@@ -1,9 +1,10 @@
-import pytest
-from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
-from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
-import urllib.request
 import json
 import urllib.error
+import urllib.request
+
+from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
+from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
+
 
 def test_markdown_deduplication():
     # Markdown containing both a table and a list for the same tools

@@ -1,6 +1,6 @@
 import json
 import os
-import pytest
+
 
 def test_audit_group_4():
     json_path = "docs/research/audit_group_4_regional_international.json"
@@ -17,7 +17,7 @@ def test_audit_group_4():
     # Asserts every missing entry has non-empty issue_type and remedy
     for i, entry in enumerate(data):
         if not entry.get("in_repo"):
-            assert "issue_type" in entry and entry["issue_type"], f"Entry {i} missing issue_type"
-            assert "remedy" in entry and entry["remedy"], f"Entry {i} missing remedy"
-            assert "issue_details" in entry and entry["issue_details"], f"Entry {i} missing issue_details"
+            assert entry.get("issue_type"), f"Entry {i} missing issue_type"
+            assert entry.get("remedy"), f"Entry {i} missing remedy"
+            assert entry.get("issue_details"), f"Entry {i} missing issue_details"
 

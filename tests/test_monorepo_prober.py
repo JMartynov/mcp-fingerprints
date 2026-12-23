@@ -1,5 +1,6 @@
 import json
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
@@ -37,28 +38,28 @@ def test_github_tree_monorepo_deep_extraction(mock_urlopen):
             in url
         ):
             mock_resp.read.return_value = (
-                'server.tool("postgres_query", "Query postgres", {});'.encode("utf-8")
+                b'server.tool("postgres_query", "Query postgres", {});'
             )
         elif (
             "raw.githubusercontent.com/modelcontextprotocol/servers/main/packages/server-postgres/src/tools.ts"
             in url
         ):
             mock_resp.read.return_value = (
-                'server.tool("postgres_insert", "Insert postgres", {});'.encode("utf-8")
+                b'server.tool("postgres_insert", "Insert postgres", {});'
             )
         elif (
             "raw.githubusercontent.com/modelcontextprotocol/servers/main/src/index.ts"
             in url
         ):
             mock_resp.read.return_value = (
-                'server.tool("root_tool", "Root tool", {});'.encode("utf-8")
+                b'server.tool("root_tool", "Root tool", {});'
             )
         elif (
             "raw.githubusercontent.com/modelcontextprotocol/servers/main/src/servers/postgres/index.ts"
             in url
         ):
             mock_resp.read.return_value = (
-                'server.tool("old_postgres", "Old postgres", {});'.encode("utf-8")
+                b'server.tool("old_postgres", "Old postgres", {});'
             )
         else:
             mock_resp.status = 404

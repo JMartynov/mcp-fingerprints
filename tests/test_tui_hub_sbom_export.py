@@ -1,10 +1,11 @@
 import json
 import os
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
+
 import pytest
 
-from mcp_fingerprints.hub import setup_default_registry, export_sbom_hub
+from mcp_fingerprints.hub import export_sbom_hub, setup_default_registry
 from mcp_fingerprints.tui import MCPCatalogBrowser
 
 

@@ -1,8 +1,7 @@
-import os
 import subprocess
 import tempfile
-import pytest
 from pathlib import Path
+
 
 def test_scratch_sanitizer_cleans_and_preserves():
     with tempfile.TemporaryDirectory() as temp_dir:

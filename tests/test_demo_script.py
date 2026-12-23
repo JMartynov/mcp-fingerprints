@@ -1,6 +1,8 @@
-import subprocess
 import os
+import subprocess
+
 import pytest
+
 
 @pytest.mark.integration
 def test_demo_script_all():

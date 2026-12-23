@@ -1,13 +1,13 @@
 import json
 import logging
+import os
 import re
 import ssl
-import urllib.request
+import time
 import urllib.error
 import urllib.parse
-from typing import Dict, List, Any, Optional
-import os
-import time
+import urllib.request
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class DeepZeroToolAuditor:
         """Create a verified TLS context with certificate and hostname checking enforced."""
         return ssl.create_default_context()
 
-    def inspect_file(self, filename: str, content: str) -> List[Dict[str, Any]]:
+    def inspect_file(self, filename: str, content: str) -> list[dict[str, Any]]:
         """Inspect a single file content for missed tools."""
         tools = []
         
@@ -194,7 +194,7 @@ class DeepZeroToolAuditor:
                  
         return tools
 
-    def audit(self, repo_url: str, ecosystem: Optional[str] = None, package_name: Optional[str] = None) -> Dict[str, Any]:
+    def audit(self, repo_url: str, ecosystem: str | None = None, package_name: str | None = None) -> dict[str, Any]:
         """
         Audit a repository URL for missed tools.
         """
@@ -210,14 +210,12 @@ class DeepZeroToolAuditor:
         def clean_repo_url(url: str) -> str:
             if not url:
                 return url
-            if url.startswith("git+"):
-                url = url[4:]
+            url = url.removeprefix("git+")
             if url.startswith("ssh://git@"):
                 url = url.replace("ssh://git@", "https://")
             elif url.startswith("git@github.com:"):
                 url = url.replace("git@github.com:", "https://github.com/")
-            if url.endswith(".git"):
-                url = url[:-4]
+            url = url.removesuffix(".git")
             return url
             
         repo_url = clean_repo_url(repo_url)
@@ -273,9 +271,7 @@ class DeepZeroToolAuditor:
         # Framework / SDK Early Classification
         sdk_keywords = ["framework", "sdk", "toolkit", "fastmcp"]
         is_sdk = False
-        if package_name and any(kw in package_name.lower() for kw in sdk_keywords):
-            is_sdk = True
-        elif any(kw in repo.lower() for kw in sdk_keywords) or any(kw in owner.lower() for kw in sdk_keywords):
+        if package_name and any(kw in package_name.lower() for kw in sdk_keywords) or any(kw in repo.lower() for kw in sdk_keywords) or any(kw in owner.lower() for kw in sdk_keywords):
             is_sdk = True
         
         api_url = f"https://api.github.com/repos/{owner}/{repo}"
@@ -320,7 +316,7 @@ class DeepZeroToolAuditor:
             result["status"] = f"ERROR: HTTP {e.code}"
             return result
         except Exception as e:
-            result["status"] = f"ERROR: {str(e)}"
+            result["status"] = f"ERROR: {e!s}"
             return result
 
         tree_url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1"
@@ -330,7 +326,7 @@ class DeepZeroToolAuditor:
                 result["status"] = "CONFIRMED_ZERO_TOOLS: DEAD_REPO"
                 return result
         except Exception as e:
-            result["status"] = f"ERROR: Failed to fetch tree: {str(e)}"
+            result["status"] = f"ERROR: Failed to fetch tree: {e!s}"
             return result
 
         tree = tree_data.get("tree", [])
@@ -401,7 +397,8 @@ class DeepZeroToolAuditor:
 import argparse
 import datetime
 
-def extract_suspicious_cards(catalog_path: str, max_suspicious: int) -> List[Dict]:
+
+def extract_suspicious_cards(catalog_path: str, max_suspicious: int) -> list[dict]:
     try:
         with open(catalog_path, 'r') as f:
             catalog = json.load(f)
@@ -441,7 +438,7 @@ def extract_suspicious_cards(catalog_path: str, max_suspicious: int) -> List[Dic
     # For prioritization, we'll sort by some criteria if available, else just take max
     return suspicious_cards[:max_suspicious]
 
-def merge_summary(summary_path: str, report_filename: str, run_date: str, version: str, total_checked: int, match_count: int, discrepancy_count: int, discrepancy_types: Dict[str, int]):
+def merge_summary(summary_path: str, report_filename: str, run_date: str, version: str, total_checked: int, match_count: int, discrepancy_count: int, discrepancy_types: dict[str, int]):
     if not os.path.exists(summary_path):
         # Create empty summary if it doesn't exist
         with open(summary_path, "w") as f:
@@ -490,7 +487,7 @@ def merge_summary(summary_path: str, report_filename: str, run_date: str, versio
         f.write(content)
 
 
-def generate_report(output_path: str, today: str, version: str, results_a: List[Dict], results_b: List[Dict]):
+def generate_report(output_path: str, today: str, version: str, results_a: list[dict], results_b: list[dict]):
     total_checked = len(results_a) + len(results_b)
     
     match_count = 0
@@ -572,7 +569,7 @@ def generate_report(output_path: str, today: str, version: str, results_a: List[
         
     return total_checked, match_count, discrepancy_count, discrepancy_types
 
-def map_audit_to_status(server: Dict, audit_result: Dict) -> Dict:
+def map_audit_to_status(server: dict, audit_result: dict) -> dict:
     card_tools = server.get("tool_count", 0)
     
     res = {

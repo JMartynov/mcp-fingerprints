@@ -1,8 +1,8 @@
 """Unit tests for ingestion hardening and malformed tool sanitization."""
 
-from mcp_fingerprints.validator import sanitize_tool_definition
-from mcp_fingerprints.models import ToolContractSignature
 from mcp_fingerprints.ast_parser import parse_python_mcp_ast, parse_typescript_mcp_ast
+from mcp_fingerprints.models import ToolContractSignature
+from mcp_fingerprints.validator import sanitize_tool_definition
 
 
 def test_sanitize_tool_definition_valid():

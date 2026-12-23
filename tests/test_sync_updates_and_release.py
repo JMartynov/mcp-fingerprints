@@ -1,8 +1,6 @@
 import json
-import gzip
 from pathlib import Path
-import pytest
-from mcp_fingerprints.snapshot import build_snapshot
+
 
 def test_sync_updates_script_computes_new_server(tmp_path):
     old_data = {
@@ -179,7 +177,6 @@ def test_updates_modal_class_and_history_update(tmp_path):
     assert '<div id="configModal" class="modal">' in html
 
     # Verify history entry update logic
-    from scripts.generate_sync_updates import compute_updates
     history_file = tmp_path / "updates_history.json"
     history_file.write_text(json.dumps([{"version": "1.0.1", "count": 2}]), encoding="utf-8")
 

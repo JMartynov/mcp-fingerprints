@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = (
     "2026-07-28",
@@ -51,7 +51,7 @@ def is_discover_unsupported_error(msg: dict[str, Any]) -> bool:
 class ProtocolViolationError(Exception):
     pass
 
-def validate_jsonrpc_message(msg: Dict[str, Any], request_id: Optional[Union[int, str]] = None) -> None:
+def validate_jsonrpc_message(msg: dict[str, Any], request_id: int | str | None = None) -> None:
     if "jsonrpc" not in msg:
         raise ProtocolViolationError("Missing 'jsonrpc' field in message.")
     if msg["jsonrpc"] != "2.0":
@@ -78,7 +78,7 @@ def validate_jsonrpc_message(msg: Dict[str, Any], request_id: Optional[Union[int
         if "message" not in error or not isinstance(error["message"], str):
             raise ProtocolViolationError("Error object must contain a string 'message' field.")
 
-def validate_mcp_handshake(messages: List[Dict[str, Any]]) -> None:
+def validate_mcp_handshake(messages: list[dict[str, Any]]) -> None:
     """
     Validates a sequence of messages representing an MCP handshake.
     The sequence is expected to be:

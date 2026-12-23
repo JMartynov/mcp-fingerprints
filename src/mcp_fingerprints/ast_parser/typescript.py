@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .base import AstBundleResult, logger
+from .base import AstBundleResult
 
 
 def _extract_balanced_braces(text: str, start_pos: int = 0) -> str:

@@ -3,7 +3,7 @@ import logging
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -21,14 +21,14 @@ class EphemeralDBEngine:
     Ensures zero git footprint by using `:memory:` or gitignored `.cache/` locations.
     """
     
-    def __init__(self, data_dir: Path, use_cache: bool = False, cache_dir: Optional[Path] = None):
+    def __init__(self, data_dir: Path, use_cache: bool = False, cache_dir: Path | None = None):
         self.data_dir = data_dir
         self.use_cache = use_cache
         self.cache_dir = cache_dir or Path(".cache/mcp_fingerprints")
         self.db_path = ":memory:"
         self._duck_conn = None
         self._sqlite_conn = None
-        self._dict_index: Dict[str, Dict[str, Any]] = {}
+        self._dict_index: dict[str, dict[str, Any]] = {}
         
         if self.use_cache:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -118,7 +118,7 @@ class EphemeralDBEngine:
                 continue
         self._sqlite_conn.commit()
 
-    def search_packages(self, query: str, limit: int = 50) -> List[Dict[str, Any]]:
+    def search_packages(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         if self._duck_conn:
             try:
                 # Basic LIKE search on package_name or description
@@ -153,7 +153,7 @@ class EphemeralDBEngine:
                         break
             return results
 
-    def find_by_hash(self, toolset_hash: str) -> Optional[Dict[str, Any]]:
+    def find_by_hash(self, toolset_hash: str) -> dict[str, Any] | None:
         if self._duck_conn:
             for col in ("versions", "version_fingerprints"):
                 try:
@@ -190,7 +190,7 @@ class EphemeralDBEngine:
                         return data
             return None
 
-    def get_package(self, package_name: str) -> Optional[Dict[str, Any]]:
+    def get_package(self, package_name: str) -> dict[str, Any] | None:
         if self._duck_conn:
             try:
                 res = self._duck_conn.execute("""
@@ -215,7 +215,7 @@ class EphemeralDBEngine:
         else:
             return self._dict_index.get(package_name)
 
-    def execute_query(self, sql: str, params: Optional[Tuple] = None) -> List[Dict[str, Any]]:
+    def execute_query(self, sql: str, params: tuple | None = None) -> list[dict[str, Any]]:
         """Direct SQL execution. Not available for dict index fallback."""
         if self._duck_conn:
             try:
@@ -239,7 +239,7 @@ class EphemeralDBEngine:
         else:
             raise NotImplementedError("Direct SQL queries are not supported without DuckDB or SQLite")
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         engine_type = "duckdb" if self._duck_conn else ("sqlite" if self._sqlite_conn else "dict")
         count = 0
         if self._duck_conn:
@@ -268,7 +268,7 @@ class EphemeralDBEngine:
             self._sqlite_conn.close()
 
 
-def benchmark_query_performance(data_dir: Path) -> Dict[str, float]:
+def benchmark_query_performance(data_dir: Path) -> dict[str, float]:
     """
     Latencies benchmark comparing baseline JSON scanning with DuckDB.
     """

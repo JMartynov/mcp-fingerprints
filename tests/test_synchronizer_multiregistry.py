@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 from mcp_fingerprints.models import (
     ServerPackageSpec,
-    VersionFingerprint,
     ToolContractSignature,
+    VersionFingerprint,
 )
 from mcp_fingerprints.synchronizer import PassportSynchronizer
 

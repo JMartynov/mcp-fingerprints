@@ -1,5 +1,6 @@
 import os
 import sys
+
 from mcp_fingerprints.runtime_sandbox import (
     probe_mcp_server_stdio,
     sanitize_environment,

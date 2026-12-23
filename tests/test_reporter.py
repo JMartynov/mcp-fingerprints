@@ -1,9 +1,10 @@
-from pathlib import Path
 import json
+from pathlib import Path
+
 from mcp_fingerprints.reporter import (
-    generate_ecosystem_report,
     format_markdown_report,
     generate_badges_markdown,
+    generate_ecosystem_report,
 )
 
 
@@ -70,8 +71,8 @@ def test_generate_ecosystem_report(tmp_path: Path):
 
 
 def test_format_probe_report():
-    from mcp_fingerprints.prober import ProbeReport
     from mcp_fingerprints.models import FingerprintMatchResult
+    from mcp_fingerprints.prober import ProbeReport
     from mcp_fingerprints.reporter import format_probe_report
 
     report = ProbeReport(

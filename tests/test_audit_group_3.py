@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+
 def test_audit_group_3():
     json_path = Path('docs/research/audit_group_3_jvm_dotnet_enterprise.json')
     assert json_path.exists(), "JSON file does not exist"

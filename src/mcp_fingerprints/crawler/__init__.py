@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from packaging.version import InvalidVersion, parse as parse_version
+
+from packaging.version import InvalidVersion
+from packaging.version import parse as parse_version
 
 from mcp_fingerprints.canonicalizer import (
     build_version_fingerprint,

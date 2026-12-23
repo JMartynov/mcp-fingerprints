@@ -1,9 +1,9 @@
+from mcp_fingerprints.models import ToolContractSignature
 from mcp_fingerprints.snapshot_diff import (
-    InventorySnapshot,
     DiscoveredServer,
+    InventorySnapshot,
     compare_snapshots,
 )
-from mcp_fingerprints.models import ToolContractSignature
 
 
 def test_inventory_snapshot_serialization(tmp_path):

@@ -1,9 +1,16 @@
 import asyncio
 import logging
-import urllib.request
 import urllib.error
-from typing import Any, Callable, Coroutine
-from tenacity import retry, wait_exponential_jitter, stop_after_attempt, retry_if_exception
+import urllib.request
+from collections.abc import Callable, Coroutine
+from typing import Any
+
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
 logger = logging.getLogger(__name__)
 

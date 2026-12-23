@@ -1,7 +1,9 @@
-import pytest
-from scripts.validate_passports import validate_passports
-from pathlib import Path
 import json
+from pathlib import Path
+
+import pytest
+
+from scripts.validate_passports import validate_passports
 
 
 @pytest.fixture

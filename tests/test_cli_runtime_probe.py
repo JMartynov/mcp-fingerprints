@@ -2,8 +2,9 @@
 
 import json
 from unittest.mock import patch
-from mcp_fingerprints.synchronizer import PassportSynchronizer
+
 from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
+from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
 def test_probe_runtime_passports_success(tmp_path):

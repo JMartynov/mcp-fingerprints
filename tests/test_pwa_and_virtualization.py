@@ -1,6 +1,7 @@
 import json
 import re
 from pathlib import Path
+
 from scripts.generate_web_catalog import compile_web_catalog
 
 

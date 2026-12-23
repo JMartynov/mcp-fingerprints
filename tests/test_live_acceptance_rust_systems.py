@@ -1,11 +1,11 @@
-import pytest
 import json
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from mcp_fingerprints.ast_parser import parse_rust_mcp_code
 from mcp_fingerprints.crawler.crates_io import get_mcp_crates
 from mcp_fingerprints.schema_validator import PassportSchemaValidator
+
 
 def test_rust_rmcp_ast_parsing():
     code = """

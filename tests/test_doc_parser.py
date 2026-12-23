@@ -2,9 +2,10 @@
 
 import json
 from unittest.mock import MagicMock
+
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
-from mcp_fingerprints.synchronizer import PassportSynchronizer
 from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
+from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
 def test_parse_markdown_tables():

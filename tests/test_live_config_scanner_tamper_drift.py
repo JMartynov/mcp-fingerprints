@@ -1,14 +1,17 @@
-import pytest
-from pathlib import Path
 import json
-import os
-import shutil
 
-from mcp_fingerprints.config_scanner import ConfigScanner
+import pytest
+
 from mcp_fingerprints.config_exporter import patch_jsonc
+from mcp_fingerprints.config_scanner import ConfigScanner
 from mcp_fingerprints.drift_detector import compare_passports_for_drift
-from mcp_fingerprints.snapshot_diff import InventoryDiffer, InventorySnapshot, DiscoveredServer
 from mcp_fingerprints.models import ToolContractSignature
+from mcp_fingerprints.snapshot_diff import (
+    DiscoveredServer,
+    InventoryDiffer,
+    InventorySnapshot,
+)
+
 
 @pytest.fixture
 def mock_workstation(tmp_path):

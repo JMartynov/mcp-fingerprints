@@ -1,12 +1,11 @@
 import json
-import os
-import sys
-from pathlib import Path
 from unittest import mock
 
 import pytest
+
 from mcp_fingerprints import scan_local_configs
 from mcp_fingerprints.config_scanner import NpmGlobalScanner
+
 
 @pytest.fixture
 def mock_filesystem(tmp_path):

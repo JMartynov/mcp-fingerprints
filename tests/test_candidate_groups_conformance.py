@@ -2,6 +2,7 @@ import json
 import os
 import urllib.parse
 
+
 def test_json_exists():
     assert os.path.exists("docs/research/mcp_candidates_by_group.json")
 

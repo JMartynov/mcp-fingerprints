@@ -1,5 +1,5 @@
-import pytest
-from mcp_fingerprints.ast_parser import parse_php_mcp_code, parse_mcp_source_code
+from mcp_fingerprints.ast_parser import parse_mcp_source_code, parse_php_mcp_code
+
 
 def test_php_attribute_tools():
     code = """

@@ -1,9 +1,10 @@
-import pytest
-from pathlib import Path
 import json
+from pathlib import Path
+
 from mcp_fingerprints.ast_parser import parse_mcp_source_code
 from mcp_fingerprints.crawler.docker_hub import extract_docker_stdio_args
 from mcp_fingerprints.schema_validator import PassportSchemaValidator
+
 
 def test_pep723_script_parsing():
     code = """

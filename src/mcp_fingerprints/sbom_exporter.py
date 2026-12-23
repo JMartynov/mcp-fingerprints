@@ -1,17 +1,16 @@
 import hashlib
-import json
 import logging
-import subprocess
-import shutil
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
-from typing import Any, Iterable, Optional, Union
-from packaging.version import InvalidVersion, parse as parse_version
+from typing import Any
 
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
+from packaging.version import InvalidVersion
+from packaging.version import parse as parse_version
+
 from mcp_fingerprints.canonicalizer import canonicalize_json
+from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +23,7 @@ class CycloneDXExporter:
     """Exports MCP tool specifications to CycloneDX 1.6 or SPDX 2.3 SBOM formats."""
 
     @staticmethod
-    def _generate_uuid(spec_or_specs: Union[ServerPackageSpec, Iterable[ServerPackageSpec]]) -> str:
+    def _generate_uuid(spec_or_specs: ServerPackageSpec | Iterable[ServerPackageSpec]) -> str:
         """Generates a deterministic UUIDv5 based on canonical hashing of the input specs."""
         specs = [spec_or_specs] if isinstance(spec_or_specs, ServerPackageSpec) else list(spec_or_specs)
         combined_hash_content = ""
@@ -38,7 +37,7 @@ class CycloneDXExporter:
         return f"urn:uuid:{generated_uuid}"
 
     @staticmethod
-    def _get_latest_version(spec: ServerPackageSpec) -> Optional[VersionFingerprint]:
+    def _get_latest_version(spec: ServerPackageSpec) -> VersionFingerprint | None:
         if not spec.versions:
             return None
 
@@ -202,7 +201,7 @@ class CycloneDXExporter:
         }
 
     @staticmethod
-    def export(spec_or_specs: Union[ServerPackageSpec, Iterable[ServerPackageSpec]], format: Union[str, SBOMFormat] = SBOMFormat.CYCLONEDX) -> dict[str, Any]:
+    def export(spec_or_specs: ServerPackageSpec | Iterable[ServerPackageSpec], format: str | SBOMFormat = SBOMFormat.CYCLONEDX) -> dict[str, Any]:
         if isinstance(spec_or_specs, ServerPackageSpec):
             specs = [spec_or_specs]
         elif isinstance(spec_or_specs, dict):

@@ -1,6 +1,6 @@
 import json
 import os
-import pytest
+
 
 def test_audit_group_2_json_exists():
     assert os.path.exists("docs/research/audit_group_2_go_cloud_native.json")

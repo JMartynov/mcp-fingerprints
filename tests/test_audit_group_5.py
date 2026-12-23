@@ -1,6 +1,7 @@
 import json
 import os
 
+
 def test_audit_group_5_json_exists():
     assert os.path.exists('docs/research/audit_group_5_monorepo_docker_emerging.json')
 

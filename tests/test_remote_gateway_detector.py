@@ -1,7 +1,7 @@
 import io
 import json
 import tarfile
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from mcp_fingerprints.synchronizer import PassportSynchronizer
 

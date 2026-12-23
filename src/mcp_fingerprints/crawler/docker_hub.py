@@ -1,5 +1,3 @@
-import re
-from typing import Any
 
 def extract_docker_stdio_args(command_str: str) -> tuple[str | None, list[str]]:
     """Parse a docker run command to extract the image name and stdio args.

@@ -3,19 +3,24 @@ import logging
 import os
 import platform
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-import mcp_fingerprints.config_scanner as config_scanner
+from mcp_fingerprints import config_scanner
 from mcp_fingerprints.auto_passport import generate_auto_passport
 from mcp_fingerprints.cache import PassportCacheEngine
 from mcp_fingerprints.detector import detect_mcp
-from mcp_fingerprints.prober import McpStdioProber
-from mcp_fingerprints.search import format_search_results, search_passports
-from mcp_fingerprints.snapshot_diff import DiscoveredServer, InventoryDiffer, InventorySnapshot
 from mcp_fingerprints.models import ServerPackageSpec
+from mcp_fingerprints.prober import McpStdioProber
 from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
+from mcp_fingerprints.search import format_search_results, search_passports
+from mcp_fingerprints.snapshot_diff import (
+    DiscoveredServer,
+    InventoryDiffer,
+    InventorySnapshot,
+)
 
 logger = logging.getLogger("mcp_fingerprints.hub")
 

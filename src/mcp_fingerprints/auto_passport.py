@@ -2,9 +2,12 @@ import json
 import logging
 import os
 from pathlib import Path
-from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint, ToolContractSignature
-from mcp_fingerprints.prober import ProbeReport
+
 from mcp_fingerprints.canonicalizer import build_version_fingerprint
+from mcp_fingerprints.models import (
+    ServerPackageSpec,
+)
+from mcp_fingerprints.prober import ProbeReport
 
 logger = logging.getLogger(__name__)
 

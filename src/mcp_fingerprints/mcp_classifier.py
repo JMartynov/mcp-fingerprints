@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
 
 from mcp_fingerprints.sanitizer import sanitize_tool_definition
 
@@ -128,8 +127,8 @@ McpServerClassifier = McpServerValidator
 __all__ = [
     "CORE_MCP_DEPENDENCIES",
     "FALSE_POSITIVE_KEYWORDS",
+    "OFFICIAL_SCOPES",
     "McpServerClassifier",
     "McpServerValidator",
-    "OFFICIAL_SCOPES",
     "sanitize_tool_definition",
 ]

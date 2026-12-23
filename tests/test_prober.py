@@ -7,14 +7,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from mcp_fingerprints.matcher import FingerprintMatcher
 from mcp_fingerprints.models import (
     ServerPackageSpec,
-    VersionFingerprint,
     ToolContractSignature,
+    VersionFingerprint,
 )
-from mcp_fingerprints.matcher import FingerprintMatcher
 from mcp_fingerprints.prober import McpStdioProber
-
 
 MOCK_SERVER_SCRIPT = """
 import sys, json
