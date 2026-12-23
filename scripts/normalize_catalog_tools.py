@@ -1,6 +1,6 @@
-import json
 import gzip
-import os
+import json
+
 
 def normalize_catalog_tools(data):
     """
@@ -31,18 +31,18 @@ def normalize_server_item(item):
             
     tools = []
     if found:
-        if "tool_signatures" in found and found["tool_signatures"]:
+        if found.get("tool_signatures"):
             tools = found["tool_signatures"]
-        elif "tools" in found and found["tools"]:
+        elif found.get("tools"):
             tools = found["tools"]
-        elif "tool_signatures" in item and item["tool_signatures"]:
+        elif item.get("tool_signatures"):
             tools = item["tool_signatures"]
-        elif "tools" in item and item["tools"]:
+        elif item.get("tools"):
             tools = item["tools"]
     else:
-        if "tool_signatures" in item and item["tool_signatures"]:
+        if item.get("tool_signatures"):
             tools = item["tool_signatures"]
-        elif "tools" in item and item["tools"]:
+        elif item.get("tools"):
             tools = item["tools"]
 
     return {

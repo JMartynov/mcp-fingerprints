@@ -1,5 +1,6 @@
 import json
 
+
 def main():
     with open("data/zero_tools_audit_manifest.json", "r") as f:
         manifest = json.load(f)

@@ -7,7 +7,6 @@ import sys
 import time
 from pathlib import Path
 
-
 LANGUAGES = ["Ruby", "Swift", "PHP", "Kotlin"]
 TARGET_COUNT = 200
 OUTPUT_DIR = Path("data/samples")

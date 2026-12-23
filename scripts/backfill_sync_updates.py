@@ -5,8 +5,9 @@ import gzip
 import io
 import json
 import logging
-from pathlib import Path
 import subprocess
+from pathlib import Path
+
 from scripts.generate_sync_updates import compute_updates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")

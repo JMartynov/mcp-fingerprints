@@ -94,9 +94,8 @@ def resolve_npm_repository(package_name: str) -> str | None:
             repo_url = repo.get("url")
             if repo_url and "github.com" in repo_url:
                 return normalize_github_url(repo_url)
-        elif isinstance(repo, str):
-            if "github.com" in repo or repo.startswith("github:"):
-                return normalize_github_url(repo)
+        elif isinstance(repo, str) and ("github.com" in repo or repo.startswith("github:")):
+            return normalize_github_url(repo)
                 
         # Fallback to homepage
         homepage = data.get("homepage")

@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-import re
+
 
 def search_repo(name, location, fingerprints, passports):
     # Try exact matches
@@ -27,7 +27,7 @@ def determine_issue(item):
     
     if "macro" in desc or "derive" in name or "declarative" in desc or "mcp-sdk-rs" in desc or "rmcp" in desc or "#[tool]" in desc:
         return "AST_UNSUPPORTED_SDK_MACRO", "Relies on macros (e.g., rmcp, #[tool]) or custom SDK routers that the static AST parser currently does not extract.", "Enhance parse_rust_mcp_code to correctly extract tool signatures from rust macros."
-    if name.endswith("-core") or name.endswith("-transport") or name.endswith("-protocol") or name.endswith("-base") or name.endswith("-db"):
+    if name.endswith(("-core", "-transport", "-protocol", "-base", "-db")):
         return "MONOREPO_NESTED_PATH", "Crate is part of a larger Cargo workspace and published separately.", "Implement recursive Cargo workspace scanning to index sub-crates appropriately."
     if "cli" in name or "binary" in desc or "desktop" in desc or "clap" in name or "app" in name:
         return "BINARY_CONTAINER_ONLY", "Distributed as a compiled binary or CLI without clear library AST exports.", "Add binary probing for Rust CLI tools using stdio fallback."
@@ -43,7 +43,7 @@ def main():
         try:
             with open(f) as fp:
                 fingerprints.append({"path": f.as_posix(), "data": json.load(fp)})
-        except:
+        except Exception:
             pass
 
     passports = []
@@ -52,7 +52,7 @@ def main():
         with gzip.open("passports.json.gz", "rt") as fp:
             try:
                 passports = json.load(fp)
-            except:
+            except Exception:
                 pass
 
     with open("docs/research/mcp_candidates_by_group.json") as f:

@@ -610,7 +610,7 @@ Remove automated CVE advisory fetching, OSV patching steps, and issue scanning l
 ## 21. Clean Architecture: Ecosystem Boundary Documentation & Governance
 - **Board Item ID**: `T21_CleanArchitectureGovernance`
 - **Category**: Documentation & Governance
-- **Status**: In Progress
+- **Status**: Done
 
 ### 1. Architectural Context & Objective
 Formalize the Clean Architecture separation in project documentation, explicitly defining the ecosystem boundaries between `mcp-fingerprints`, `mcp-vulnerabilities`, and `verity-mcp-auditor`.

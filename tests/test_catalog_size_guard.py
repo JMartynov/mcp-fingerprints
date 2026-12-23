@@ -43,6 +43,6 @@ def test_release_dispatch_payload_keys():
 
 def test_e2e_workflow_has_ruff_and_catalog_guard():
     text = Path(".github/workflows/e2e.yml").read_text(encoding="utf-8")
-    assert "uvx ruff check src tests" in text
+    assert "uvx ruff check src tests scripts" in text
     assert "52428800" in text
     assert "wc -c < web/catalog.json" in text

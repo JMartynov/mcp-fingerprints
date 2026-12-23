@@ -1,6 +1,7 @@
-import json
 import glob
+import json
 from pathlib import Path
+
 
 def process_file(filepath):
     with open(filepath, 'r', encoding='utf-8') as f:

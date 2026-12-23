@@ -1,11 +1,9 @@
 import json
-from pathlib import Path
 import random
-from collections import defaultdict
-import hashlib
-import urllib.request
 import urllib.error
-import time
+import urllib.request
+from pathlib import Path
+
 
 def _check_source_truth(data, f):
     """
@@ -78,7 +76,7 @@ def main():
                 data['_file'] = f.name
                 data['_filepath'] = f
                 all_data.append(data)
-            except:
+            except Exception:
                 pass
                 
     random.seed(42)
@@ -132,8 +130,6 @@ def main():
     sig_failures = 0
     hash_failures = 0
     
-    all_results = []
-    
     report.append("## Cohorts Breakdown\n")
     for name, items in sampled.items():
         report.append(f"### {name} ({len(items)})\n")
@@ -173,7 +169,7 @@ def main():
     metrics_str += f"- **Tool signatures, parameter schemas, and descriptions:** {sig_rate:.1f}%\n"
     metrics_str += f"- **Toolset canonical SHA-256 hash:** {hash_rate:.1f}%\n\n"
     
-    metrics_str += f"## Discovered Discrepancies\n"
+    metrics_str += "## Discovered Discrepancies\n"
     metrics_str += f"Total discrepancies: {discrepancies_found}\n\n"
     
     report.insert(2, metrics_str)

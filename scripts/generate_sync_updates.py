@@ -43,7 +43,7 @@ def load_snapshot(path: Path) -> dict[str, Any]:
     return {}
 
 try:
-    from packaging.version import InvalidVersion, parse as parse_version
+    from packaging.version import parse as parse_version
 except ImportError:
     parse_version = None
 

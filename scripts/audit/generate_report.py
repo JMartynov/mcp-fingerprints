@@ -1,5 +1,5 @@
-import json
 import collections
+import json
 
 with open("docs/research/master_mcp_ecosystem_audit_1000.json", "r") as f:
     data = json.load(f)

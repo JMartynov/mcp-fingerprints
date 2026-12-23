@@ -1,17 +1,18 @@
+import glob
 import json
 import os
-import glob
 from concurrent.futures import ThreadPoolExecutor
-import urllib.error
 
-from mcp_fingerprints.hub_resolver import resolve_pypi_repository, resolve_npm_repository
+from mcp_fingerprints.hub_resolver import (
+    resolve_npm_repository,
+    resolve_pypi_repository,
+)
+
 
 def needs_resolution(repo_url):
     if not repo_url:
         return True
-    if "smithery.ai" in repo_url or "glama.ai" in repo_url:
-        return True
-    return False
+    return "smithery.ai" in repo_url or "glama.ai" in repo_url
 
 def process_file(filepath):
     try:

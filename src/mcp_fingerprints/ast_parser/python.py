@@ -250,6 +250,7 @@ class FastMcpAstVisitor(ast.NodeVisitor):
         self.extracted_env_vars: set[str] = set()
         self.pydantic_models: dict[str, dict[str, Any]] = dict(pydantic_models or {})
         self._current_module_body: list[ast.stmt] = []
+        self._current_module_node: ast.Module | None = None
 
 
     def visit_Assign(self, node: ast.Assign) -> None:
@@ -293,7 +294,7 @@ class FastMcpAstVisitor(ast.NodeVisitor):
                     name = first_arg.id
                     # Try to extract description from function docstring if we can find it in the same scope
                     # We might need to walk the tree to find it if it's not at the top level module body
-                    for n in ast.walk(self._current_module_node) if hasattr(self, "_current_module_node") else []:
+                    for n in ast.walk(self._current_module_node) if self._current_module_node is not None else []:
                         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
                             docstring = ast.get_docstring(n)
                             if docstring:

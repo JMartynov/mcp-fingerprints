@@ -1,8 +1,7 @@
-import json
 import gzip
-import re
-from pathlib import Path
+import json
 import os
+import re
 
 # Load passports
 passports = {}

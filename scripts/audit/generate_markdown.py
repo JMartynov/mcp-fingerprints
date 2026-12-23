@@ -17,8 +17,7 @@ with open('docs/research/audit_group_5_monorepo_docker_emerging.md', 'w') as f:
             
     f.write("| Issue Type | Count |\n")
     f.write("| --- | --- |\n")
-    for k, v in breakdown.items():
-        f.write(f"| {k} | {v} |\n")
+    f.writelines(f"| {k} | {v} |\n" for k, v in breakdown.items())
     f.write(f"| MATCHED_IN_REPO | {sum(1 for r in results if r['in_repo'])} |\n")
     f.write(f"| **Total** | **{len(results)}** |\n\n")
     

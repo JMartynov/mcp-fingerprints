@@ -35,15 +35,14 @@
 | **107** | Recursive Instruction Surface Hash & Connect-Time Drift | `canonicalizer.py`, `lockfile.py`, `snapshot_diff.py`, `prober.py` |
 | **108** | Canonicalizer Fuzzing, Truncation, Diff Acceptance & Relocation | `STEALTH_UNICODE_RE`, `skeleton_hash`, `instruction_content_hash`, `CLIENT_TRUNCATION_LIMITS`, `PURE_RELOCATION` |
 
-| **109** | Fix shadowed `FastMcpAstVisitor.visit_Module` (`F811`) | `src/mcp_fingerprints/ast_parser/python.py` (`4265f572`), `tests/test_python_ast_visit_module.py` (`398fc7b7`) |
-| **Lint Gate (`ruff check src tests`)** | Done | **0 errors** (`All checks passed!`, down from 663; enforced in CI `.github/workflows/e2e.yml`, `c1d1e659`) |
+| **109** | Fix shadowed `FastMcpAstVisitor.visit_Module` (`F811`) | `src/mcp_fingerprints/ast_parser/python.py` (`4265f572`), `tests/test_python_ast_visit_module.py` (`398fc7b7`); `self._current_module_node: ast.Module \| None = None` initialized in `__init__` |
+| **21** | Clean Architecture: Ecosystem Boundary Documentation & Governance | All 5 roadmap ACs checked; `tests/test_community_health.py` (`6 passed`) |
+| **Lint Gate (`ruff check src tests scripts`)** | Done | **0 errors** (`src`/`tests` `hub_resolver.py` `SIM102` fixed, `scripts/` `51 → 0`; enforced in CI `.github/workflows/e2e.yml`) |
 
 ### Partially Done / Known Gaps
 
 | Item | Status | Notes |
 | :--- | :--- | :--- |
-| **Task 21** | In Progress | Clean Architecture boundary docs/governance; re-check remaining checklist items in roadmap |
-| **Lint Gate (`ruff check scripts`)** | Pending | **51 errors** remaining in `scripts/` (follow-up cleanup outside `src`/`tests` CI gate) |
 | **`CHANGELOG.md`** | Current | Updated through `v1.6.7` |
 
 ### Archived / Superseded
@@ -54,5 +53,4 @@
 
 ### Backlog
 
-- Dedicated `ruff` remediation pass for the remaining 51 errors in `scripts/`.
-- Re-verify Task 21 governance checklist if any items remain open.
+- No standalone local AST re-index script exists in `scripts/` (`daily_sync.yml` handles `add_tool` docstrings in future syncs).

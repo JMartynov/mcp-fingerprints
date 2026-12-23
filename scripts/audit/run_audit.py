@@ -1,9 +1,6 @@
 import json
-import os
-import time
-import urllib.request
-import urllib.error
 import logging
+
 from mcp_fingerprints.deep_zero_tool_auditor import DeepZeroToolAuditor
 
 logging.basicConfig(level=logging.INFO)
@@ -56,13 +53,13 @@ def main():
                 entry.update(result)
                 entry["checked"] = True
         except Exception as e:
-            entry["status"] = f"ERROR: {str(e)}"
+            entry["status"] = f"ERROR: {e!s}"
             entry["checked"] = True
 
     with open("data/zero_tools_audit_manifest.json", "w") as f:
         json.dump(manifest, f, indent=2)
         
-    logger.info(f"Audit run complete.")
+    logger.info("Audit run complete.")
 
 if __name__ == "__main__":
     main()

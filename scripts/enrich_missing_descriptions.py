@@ -10,7 +10,6 @@ import os
 import re
 import ssl
 import subprocess
-import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -81,7 +80,7 @@ def extract_readme_tagline(md: str) -> str:
     lines = md.splitlines()
     for line in lines:
         l = line.strip()
-        if not l or l.startswith("#") or l.startswith("[") or l.startswith("!") or l.startswith("<") or l.startswith("```"):
+        if not l or l.startswith(("#", "[", "!", "<", "```")):
             continue
         cleaned = clean_desc(l)
         if len(cleaned) >= 15:

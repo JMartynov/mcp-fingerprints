@@ -1,5 +1,4 @@
 import json
-import collections
 
 groups = [
     ("rust_systems", "docs/research/audit_group_1_rust_systems.json"),

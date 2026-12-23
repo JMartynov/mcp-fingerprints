@@ -13,7 +13,7 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
 )
 try:
-    from packaging.version import InvalidVersion, parse as parse_version
+    from packaging.version import parse as parse_version
 except ImportError:
     parse_version = None
 
