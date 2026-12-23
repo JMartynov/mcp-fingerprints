@@ -2,6 +2,104 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.6.6
+
+> **Release Version**: `v1.6.6`  
+> **Release Date**: 2026-12-22  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.6` synchronizes the MCP passport catalog (PR #127) and hardens TestPyPI publishing retries:
+1. **Catalog Sync (`web/updates/v1.6.6.md`)**: **6,784** total passports (**+3** added servers, **41** updated servers). Snapshot SHA-256: `2cbc0928537a4bc353d9d48a6c4f302189c92dbd4b43655efe88e401b493c256`.
+2. **Release Workflow Hardening (`96e0c72a`)**: Added retry handling for TestPyPI uploads in `.github/workflows/test_release.yml`.
+
+---
+
+# Release Notes - v1.6.5
+
+> **Release Version**: `v1.6.5`  
+> **Release Date**: 2026-12-21  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.5` synchronizes the MCP passport catalog (PR #126):
+1. **Catalog Sync (`web/updates/v1.6.5.md`)**: **6,781** total passports (**+14** added servers, **35** updated servers). Snapshot SHA-256: `a4a8e6f8725f9b480a38a1387fdb2d6a8bdad537c5db7a59c018af4428ebab96`.
+
+---
+
+# Release Notes - v1.6.4
+
+> **Release Version**: `v1.6.4`  
+> **Release Date**: 2026-12-20  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.4` synchronizes the MCP passport catalog (PR #124):
+1. **Catalog Sync (`web/updates/v1.6.4.md`)**: **6,767** total passports (**+2** added servers, **35** updated servers). Snapshot SHA-256: `2056fb0b5ed10535796d371da61eb0d89b9b626b152d4c7e1fe7a9a9a00e498f`.
+
+---
+
+# Release Notes - v1.6.3
+
+> **Release Version**: `v1.6.3`  
+> **Release Date**: 2026-12-19  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.3` synchronizes the MCP passport catalog (PR #122) and includes CI/workflow maintenance:
+1. **Catalog Sync (`web/updates/v1.6.3.md`)**: **6,765** total passports (**+14** added servers, **74** updated servers). Snapshot SHA-256: `0d8569c270d15796e9e805f19b69ca19d7a9474944108a253d4d925d91b8638c`.
+2. **CI & Workflow Maintenance (`4a732c7e`, `7aa16817`)**: Fixed Smithery marker handling in `tests/test_passport_invariants.py`, updated `AGENTS.md`, and refined `scripts/wait_ci.sh`.
+
+---
+
+# Release Notes - v1.6.2
+
+> **Release Version**: `v1.6.2`  
+> **Release Date**: 2026-12-16  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.2` synchronizes the MCP passport catalog (PR #121):
+1. **Catalog Sync (`web/updates/v1.6.2.md`)**: **6,751** total passports (**+3** added servers, **23** updated servers). Snapshot SHA-256: `e08ca59b7a0edb08c816772261519b2556634176734fa93aa1f1608dc6a4b111`.
+
+---
+
+# Release Notes - v1.6.1
+
+> **Release Version**: `v1.6.1`  
+> **Release Date**: 2026-12-16  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.1` synchronizes the MCP passport catalog (PR #120):
+1. **Catalog Sync (`web/updates/v1.6.1.md`)**: **6,748** total passports (**+10** added servers, **48** updated servers). Snapshot SHA-256: `f4ad6b3468c5efa626efd588ff55fdfa5caab9063b6479c0cc074308a9ca4740`.
+
+---
+
 # Release Notes - v1.6.0
 
 > **Release Version**: `v1.6.0`  

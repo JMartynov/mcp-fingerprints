@@ -1,7 +1,7 @@
 # TASK_BOARD.md — `mcp-fingerprints`
 
-> **Package Version:** `1.6.5` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
-> **Passport Corpus:** `6,551` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`)  
+> **Package Version:** `1.6.6` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
+> **Passport Corpus:** `6,784` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`)  
 > **Last Reconciled:** 2026-12-23  
 > **Detailed Specs:** [`docs/tasks/roadmap_board_specifications.md`](docs/tasks/roadmap_board_specifications.md)
 
@@ -29,7 +29,7 @@
 | **46** | Attribution Enrichment & Multi-Format Reporting | `src/mcp_fingerprints/reporter.py` |
 | **101** | Interactive Sandboxed `demo.sh` | `demo.sh`, `tests/test_demo_script.py` |
 | **102** | Live Verification of CLI Commands & Exit Codes | `tests/test_live_cli_sandbox_invariants.py` |
-| **103** | Complete CLI Reference in `README.md` | `README.md` (version `1.6.5` & count `6,551` refreshed) |
+| **103** | Complete CLI Reference in `README.md` | `README.md` (version `1.6.6` & count `6,784` refreshed) |
 | **104–105** | Pages workflow `@v4` alignment & `web/catalog.json` slimming | Shipped & verified |
 | **106** | Untrack `web/catalog.json` & Build Dynamically in CI | Untracked (`git ls-files` empty), `.gitignore:34`, dynamic generation in `daily_sync.yml`, `e2e.yml`, `deploy_pages.yml`, `bin/run-daily-card-audit.sh`, guarded in `scripts/resolve_hub_urls.py`, `tests/test_catalog_size_guard.py` |
 | **107** | Recursive Instruction Surface Hash & Connect-Time Drift | `canonicalizer.py`, `lockfile.py`, `snapshot_diff.py`, `prober.py` |
@@ -40,8 +40,8 @@
 | Item | Status | Notes |
 | :--- | :--- | :--- |
 | **Task 21** | In Progress | Clean Architecture boundary docs/governance; re-check remaining checklist items in roadmap |
-| **Lint Gate (`ruff check src tests`)** | Open Gap | **663 errors** repo-wide (423 in `src/`, 240 in `tests/`) — deferred for dedicated cleanup task |
-| **`CHANGELOG.md`** | Stale | Stops at `v1.6.0` (2026-12-15); missing `v1.6.1`–`v1.6.5` (`web/updates/v1.6.1.md`–`v1.6.5.md` exist) |
+| **Lint Gate (`ruff check src tests`)** | In Progress | **264 errors** remaining (399 net safe auto-fixes applied; down from 663; `synchronizer.py` kept intact for test/legacy re-exports) — top remaining: `BLE001` (109), `F401` (39), `S110` (23), `SIM102` (17), `F841` (12) |
+| **`CHANGELOG.md`** | Current | Backfilled through `v1.6.6` from `web/updates/v1.6.1.md`–`v1.6.6.md` and `git log` |
 
 ### Archived / Superseded
 
@@ -51,6 +51,5 @@
 
 ### Backlog
 
-- Dedicated `ruff` lint remediation pass (663 errors across `src/` and `tests/`).
-- Backfill `CHANGELOG.md` entries for `v1.6.1`–`v1.6.5` from `web/updates/`.
+- Dedicated `ruff` remediation pass for the remaining 264 errors (primarily `BLE001`, `F401` re-exports in `synchronizer.py`, `S110`, `SIM102`, `F841`).
 - Re-verify Task 21 governance checklist if any items remain open.

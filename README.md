@@ -456,7 +456,7 @@ Running Full Sandboxed Demo Suite
 ------------------------------------------------------------
 ▶ Executing: --version
 ------------------------------------------------------------
-mcp-fingerprints 1.6.5
+mcp-fingerprints 1.6.6
 
 ------------------------------------------------------------
 ▶ Executing: --help
@@ -1172,7 +1172,7 @@ You can perform an automated dry-run release to TestPyPI to verify packaging, me
 
 - [**Documentation Hub**](docs/README.md): Comprehensive documentation overview, architecture guides, and research audits.
 - [**AI Daily Audit Workflow & Resolution Protocol**](docs/tasks/task_88_daily_audit_ai_workflow_and_resolution_protocol.md): Autonomous protocol for AI agents to triage, verify, plan, and remediate daily web card audits.
-- [**Daily Web Cards Master Audit Ledger**](docs/reports/daily_web_audits/master_audit_summary.md): Live quality tracking across 6,551 MCP servers.
+- [**Daily Web Cards Master Audit Ledger**](docs/reports/daily_web_audits/master_audit_summary.md): Live quality tracking across 6,784 MCP servers.
 
 ## License
 MIT
