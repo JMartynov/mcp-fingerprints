@@ -2,6 +2,24 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.6.7
+
+> **Release Version**: `v1.6.7`  
+> **Release Date**: 2026-12-23  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.7` fixes a shadowed Python AST visitor method and zeros out `ruff` lint errors across `src` and `tests` with CI enforcement:
+1. **Python AST Bugfix (`398fc7b7`, `4265f572`)**: Fixed the shadowed duplicate `FastMcpAstVisitor.visit_Module` (`F811`) in `src/mcp_fingerprints/ast_parser/python.py` and added regression tests in `tests/test_python_ast_visit_module.py`.
+2. **Ruff Lint Zero-Out (`cdf691bf`, `c1d1e659`)**: Reduced `ruff check src tests` from **663 → 0 errors** (`All checks passed!`), added explicit `__all__` re-export shims (`synchronizer.py`, `ast_parser/__init__.py`, `crawler/__init__.py`), configured `[tool.ruff.lint]` in `pyproject.toml` (ignoring intentional defensive resilience rules `BLE001`, `S110`, `S112`), and expanded the CI gate in `.github/workflows/e2e.yml` to `uvx ruff check src tests`.
+3. **Note**: `scripts/` still has **51** remaining `ruff` errors tracked as a follow-up task.
+
+---
+
 # Release Notes - v1.6.6
 
 > **Release Version**: `v1.6.6`  
