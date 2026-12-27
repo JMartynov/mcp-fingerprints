@@ -1,9 +1,13 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from mcp_fingerprints.config_exporter import (
     SUPPORTED_CLIENTS,
     export_all_client_configs,
     export_client_config,
+    extract_base_config,
 )
 
 
@@ -250,3 +254,79 @@ def test_export_all_client_configs():
     all_configs = export_all_client_configs(passport)
     for c in SUPPORTED_CLIENTS:
         assert c in all_configs
+
+
+def test_extract_base_config_streamable_http_reproducer():
+    """Regression test for issue #125: streamable-http must export URL, not stdio command."""
+    url = "https://example.org/mcp"
+    record = {
+        "package_name": "example/hosted",
+        "ecosystem": "generic",
+        "versions": [
+            {
+                "version": "1.0.0",
+                "connections": [
+                    {"type": "streamable-http", "deploymentUrl": url}
+                ],
+            }
+        ],
+    }
+    result = extract_base_config(record)
+    assert result["type"] == "streamable-http"
+    assert result["url"] == url
+    assert "command" not in result
+    assert "args" not in result
+
+
+def test_export_mnemoverse_streamable_http_passport():
+    """Regression test for issue #125 using bundled mnemoverse passport."""
+    passport_path = (
+        Path(__file__).resolve().parent.parent
+        / "data"
+        / "fingerprints"
+        / "mnemoverse_mcp-memory-server.json"
+    )
+    passport = json.loads(passport_path.read_text(encoding="utf-8"))
+    expected_url = "https://mcp.mnemoverse.com/mcp"
+
+    base = extract_base_config(passport)
+    assert base["type"] == "streamable-http"
+    assert base["url"] == expected_url
+    assert "command" not in base
+
+    for client in ("claude", "cursor", "cline", "windsurf"):
+        exported = export_client_config(passport, client=client)
+        entry = exported["mcpServers"]["mnemoverse-mcp-memory-server"]
+        assert entry["type"] == "streamable-http"
+        assert entry["url"] == expected_url
+        assert "command" not in entry
+
+    zed_entry = export_client_config(passport, client="zed")["context_servers"][
+        "mnemoverse-mcp-memory-server"
+    ]
+    assert zed_entry["url"] == expected_url
+    assert "command" not in zed_entry
+
+    docker_entry = export_client_config(passport, client="docker")
+    assert docker_entry["type"] == "streamable-http"
+    assert docker_entry["url"] == expected_url
+    assert "dockerCommand" not in docker_entry
+
+
+def test_extract_base_config_http_deployment_url():
+    """HTTP connections with deploymentUrl must also export a hosted URL config."""
+    url = "https://mcp-memory-server--mnemoverse.run.tools"
+    record = {
+        "package_name": "mnemoverse/mcp-memory-server",
+        "ecosystem": "generic",
+        "versions": [
+            {
+                "version": "1.0.0",
+                "connections": [
+                    {"type": "http", "deploymentUrl": url}
+                ],
+            }
+        ],
+    }
+    result = extract_base_config(record)
+    assert result == {"type": "http", "url": url}

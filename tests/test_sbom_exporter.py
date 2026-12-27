@@ -206,4 +206,3 @@ def test_validate_sigstore_bundle_binary_file(tmp_path):
     ok, errors = validate_sigstore_bundle(bad)
     assert ok is False
     assert errors
-

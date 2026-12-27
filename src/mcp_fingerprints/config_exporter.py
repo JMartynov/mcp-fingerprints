@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 SUPPORTED_CLIENTS = ("claude", "cursor", "cline", "zed", "windsurf", "docker")
+REMOTE_TRANSPORT_TYPES = ("sse", "streamable-http", "http")
 
 
 def patch_jsonc(config_str: str, root_key: str, server_name: str, server_config: dict[str, Any]) -> str:
@@ -67,7 +68,7 @@ class ZedExporter(ConfigExporter):
 
     @classmethod
     def generate_server_config(cls, base_config: dict[str, Any]) -> dict[str, Any]:
-        if base_config.get("type") == "sse":
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
             server_conf: dict[str, Any] = {"url": base_config.get("url", "")}
             if base_config.get("headers"):
                 server_conf["headers"] = base_config["headers"]
@@ -90,8 +91,8 @@ class ClineExporter(ConfigExporter):
     def generate_server_config(cls, base_config: dict[str, Any]) -> dict[str, Any]:
         server_conf = base_config.copy()
         server_conf.pop("type", None) # remove type stdio as it's not strictly standard
-        if base_config.get("type") == "sse":
-            server_conf["type"] = "sse"
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
+            server_conf["type"] = base_config["type"]
             
         server_conf["disabled"] = False
         server_conf["autoApprove"] = []
@@ -106,8 +107,8 @@ class WindsurfExporter(ConfigExporter):
     def generate_server_config(cls, base_config: dict[str, Any]) -> dict[str, Any]:
         server_conf = base_config.copy()
         server_conf.pop("type", None)
-        if base_config.get("type") == "sse":
-            server_conf["type"] = "sse"
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
+            server_conf["type"] = base_config["type"]
         return server_conf
 
 class ClaudeExporter(ConfigExporter):
@@ -119,8 +120,8 @@ class ClaudeExporter(ConfigExporter):
     def generate_server_config(cls, base_config: dict[str, Any]) -> dict[str, Any]:
         server_conf = base_config.copy()
         server_conf.pop("type", None)
-        if base_config.get("type") == "sse":
-            server_conf["type"] = "sse"
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
+            server_conf["type"] = base_config["type"]
         return server_conf
 
 class CursorExporter(ConfigExporter):
@@ -132,8 +133,8 @@ class CursorExporter(ConfigExporter):
     def generate_server_config(cls, base_config: dict[str, Any]) -> dict[str, Any]:
         server_conf = base_config.copy()
         server_conf.pop("type", None)
-        if base_config.get("type") == "sse":
-            server_conf["type"] = "sse"
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
+            server_conf["type"] = base_config["type"]
         return server_conf
 
 class DockerExporter(ConfigExporter):
@@ -164,16 +165,23 @@ def extract_base_config(passport: dict[str, Any]) -> dict[str, Any]:
     conn = None
     if connections:
         for c in connections:
-            if c.get("type") in ("stdio", "sse"):
+            if c.get("type") in ("stdio", *REMOTE_TRANSPORT_TYPES):
                 conn = c
                 break
         if not conn:
             conn = connections[0]
 
-    base_config = {}
-    if conn and conn.get("type") == "sse":
-        base_config["type"] = "sse"
-        base_config["url"] = conn.get("url") or conn.get("deploymentUrl") or passport.get("remote_endpoint") or ""
+    base_config: dict[str, Any] = {}
+    conn_type = conn.get("type") if conn else None
+    if conn_type in REMOTE_TRANSPORT_TYPES:
+        base_config["type"] = conn_type
+        base_config["url"] = (
+            conn.get("url")
+            or conn.get("deploymentUrl")
+            or latest_version.get("remote_endpoint")
+            or passport.get("remote_endpoint")
+            or ""
+        )
         if passport.get("headers_schema"):
             base_config["headers"] = passport.get("headers_schema")
     else:
@@ -227,6 +235,12 @@ def export_client_config(passport: dict[str, Any], client: str = "claude") -> di
             return {
                 "sseUrl": base_config.get("url", ""),
                 "note": "SSE connection does not require local container execution.",
+            }
+        if base_config.get("type") in REMOTE_TRANSPORT_TYPES:
+            return {
+                "type": base_config["type"],
+                "url": base_config.get("url", ""),
+                "note": "Remote HTTP connection does not require local container execution.",
             }
         ecosystem = passport.get("ecosystem", "unknown")
         if ecosystem == "npm":
