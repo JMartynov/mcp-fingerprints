@@ -335,6 +335,32 @@ demo_12() {
 }
 
 demo_13() {
+    echo -e "\n--- Lock ---"
+    cat << 'LOCK_INPUT' > "$SANDBOX_DIR/lock_input.json"
+{
+  "server_key": "demo-stdio",
+  "server_name": "mock-stdio-server",
+  "tools": [
+    {
+      "name": "query_database",
+      "description": "Query the database",
+      "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}}
+    }
+  ]
+}
+LOCK_INPUT
+    echo -e "\n------------------------------------------------------------"
+    echo "▶ Executing: lock --input-file $SANDBOX_DIR/lock_input.json --lockfile $SANDBOX_DIR/.mcp.lock.json"
+    echo "------------------------------------------------------------"
+    if uv run mcp-fingerprints lock --input-file "$SANDBOX_DIR/lock_input.json" --lockfile "$SANDBOX_DIR/.mcp.lock.json"; then
+        head -n 20 "$SANDBOX_DIR/.mcp.lock.json"
+    else
+        echo "❌ mcp-fingerprints lock failed; skipping lockfile preview."
+        return 1
+    fi
+}
+
+demo_14() {
     echo -e "
 --- Command Help Demos (All Supported Commands & Options) ---"
     run_help scan-configs
@@ -345,6 +371,7 @@ demo_13() {
     run_help search
     run_help export-config
     run_help export-sbom
+    run_help lock
     run_help validate
     run_help snapshot
     run_help detect-drift
@@ -372,6 +399,7 @@ run_all() {
     demo_11
     demo_12
     demo_13
+    demo_14
     echo -e "\n============================================================"
     echo "   Demo Complete"
     echo "============================================================"
@@ -397,7 +425,8 @@ elif [[ "$1" == "--command" ]]; then
         validate) demo_10 ;;
         snapshot) demo_11 ;;
         detect-drift) demo_12 ;;
-        safe|extra) demo_13 ;;
+        lock) demo_13 ;;
+        safe|extra) demo_14 ;;
         *) echo "Unknown command: $2"; exit 1 ;;
     esac
 else
@@ -418,8 +447,9 @@ else
         echo "10. validate"
         echo "11. snapshot"
         echo "12. detect-drift"
-        echo "13. Safe Demos (Help commands for indexing/sync/UI)"
-        echo "14. Run All (--all)"
+        echo "13. lock"
+        echo "14. Safe Demos (Help commands for indexing/sync/UI)"
+        echo "15. Run All (--all)"
         echo "0. Exit"
         read -p "Select an option: " choice
 
@@ -437,7 +467,8 @@ else
             11) demo_11 ;;
             12) demo_12 ;;
             13) demo_13 ;;
-            14) run_all ;;
+            14) demo_14 ;;
+            15) run_all ;;
             0) exit 0 ;;
             *) echo "Invalid option." ;;
         esac

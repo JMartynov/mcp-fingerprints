@@ -9,6 +9,10 @@
 
 ## Summary by Status
 
+### Todo
+
+*(None)*
+
 ### Done (Verified in Code & Tests)
 
 | Task | Title | Evidence |
@@ -19,14 +23,14 @@
 | **26** | Interactive Terminal Setup Wizard (`init`) | `src/mcp_fingerprints/wizard.py`, `tests/test_wizard.py` |
 | **27** | Zed, Cline & Windsurf Native Config Exporters | `src/mcp_fingerprints/config_exporter.py`, `tests/test_config_exporter_extended.py` |
 | **28** | Web Catalog Offline PWA & Search Virtualization | `web/sw.js`, `tests/test_pwa_and_virtualization.py` |
-| **31 / 65** | MCP Server SBOM / CycloneDX Exporter (`export-sbom`) | `src/mcp_fingerprints/sbom_exporter.py` (CycloneDX 1.6 / SPDX), `tests/test_sbom_exporter.py` *(Note: Sigstore keyless attestation deferred / tracked separately)* |
+| **31 / 65** | MCP Server SBOM / CycloneDX Exporter (`export-sbom`) | `src/mcp_fingerprints/sbom_exporter.py` (CycloneDX 1.6 / SPDX), `tests/test_sbom_exporter.py`; structural Sigstore helpers added in `b444d150` / hardened in `78461360` *(keyless SBOM signing & cryptographic verification completed in **Task 110**)* |
 | **32** | Strict JSON-RPC 2.0 & MCP Protocol Validator | `src/mcp_fingerprints/protocol_validator.py`, `tests/test_protocol_validator.py` |
 | **33–39** | Pure structural models, deep AST extraction, multi-file synchronizer, security module purge, enriched web catalog, dataset sanitization, delta tracker | Shipped; pure structural scope enforced |
 | **43** | Local Machine MCP Config Discovery (`scan-configs`) | `src/mcp_fingerprints/config_scanner.py` |
 | **44** | Stateful Inventory Snapshot & Differential Drift Tracker | `src/mcp_fingerprints/snapshot.py`, `src/mcp_fingerprints/snapshot_diff.py` |
 | **45** | Dual-Transport Live Prober & Public Python SDK | `src/mcp_fingerprints/prober.py` |
 | **46** | Attribution Enrichment & Multi-Format Reporting | `src/mcp_fingerprints/reporter.py` |
-| **101** | Interactive Sandboxed `demo.sh` | `demo.sh`, `tests/test_demo_script.py` |
+| **101** | Interactive Sandboxed `demo.sh` | `demo.sh`, `tests/test_demo_script.py` *(includes `lock` subcommand example in `demo_13`)* |
 | **102** | Live Verification of CLI Commands & Exit Codes | `tests/test_live_cli_sandbox_invariants.py` |
 | **103** | Complete CLI Reference in `README.md` | `README.md` (version `1.6.7` & count `6,784` refreshed) |
 | **104–105** | Pages workflow `@v4` alignment & `web/catalog.json` slimming | Shipped & verified |
@@ -35,6 +39,8 @@
 | **108** | Canonicalizer Fuzzing, Truncation, Diff Acceptance & Relocation | `STEALTH_UNICODE_RE`, `skeleton_hash`, `instruction_content_hash`, `CLIENT_TRUNCATION_LIMITS`, `PURE_RELOCATION` |
 
 | **109** | Fix shadowed `FastMcpAstVisitor.visit_Module` (`F811`) | `src/mcp_fingerprints/ast_parser/python.py` (`4265f572`), `tests/test_python_ast_visit_module.py` (`398fc7b7`); `self._current_module_node: ast.Module \| None = None` initialized in `__init__` *(ID collision: `docs/tasks/master_plan_360_system_audit_and_verification.md` also uses Task ID `109` for Pillar 1 sampling)* |
+| **110** | Sigstore Keyless SBOM Attestation & Cryptographic Verification | [`docs/tasks/task_110_sigstore_sbom_keyless_attestation.md`](docs/tasks/task_110_sigstore_sbom_keyless_attestation.md); `verify_sigstore_bundle_crypto()` in `src/mcp_fingerprints/sbom_exporter.py`, optional `sigstore>=4.0.0` extra in `pyproject.toml`, offline unit tests in `tests/test_sbom_exporter.py`, `.github/workflows/release.yml` keyless signing (`cosign-release: "v3.0.2"`, `passports.json.gz`, `sbom.cdx.json` + `.sigstore.json` bundles in `ASSETS`; live signing runs on next GitHub Release) |
+| **111** | Refresh Passport for `JeanFrancoisGagne/crapkit` `0.9.0` | [`docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md`](docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md) · [Issue #114](https://github.com/JMartynov/mcp-fingerprints/issues/114); `data/fingerprints/JeanFrancoisGagne_crapkit.json` updated with `0.9.0` (12 tools, `capabilities.tools: true`, `toolset_canonical_hash: sha256:f010d152d...`, historical `0.7.5` preserved) and `passports.json.gz` rebuilt |
 | **21** | Clean Architecture: Ecosystem Boundary Documentation & Governance | All 5 roadmap ACs checked; `tests/test_community_health.py` (`6 passed`) |
 | **Lint Gate (`ruff check src tests scripts`)** | Done | **0 errors** (`src`/`tests` `hub_resolver.py` `SIM102` fixed, `scripts/` `51 → 0`; enforced in CI `.github/workflows/e2e.yml`) |
 

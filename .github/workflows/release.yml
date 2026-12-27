@@ -85,27 +85,50 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
+      - name: Set up Python 3.12
+        if: github.event_name == 'release'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mcp-fingerprints
+        if: github.event_name == 'release'
+        run: pip install .
+
+      - name: Install cosign
+        if: github.event_name == 'release'
+        uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: "v3.0.2"
+
       - name: Upload release provenance assets
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          if [ -f passports.json.gz ]; then
-            sha256sum passports.json.gz > SHA256SUMS.txt
-            ASSETS="SHA256SUMS.txt"
-            RELEASE_DELTA_SRC="web/updates/${{ github.event.release.tag_name }}.md"
-            if [ -f "${RELEASE_DELTA_SRC}" ]; then
-              cp "${RELEASE_DELTA_SRC}" RELEASE_DELTA.md
-              ASSETS="${ASSETS} RELEASE_DELTA.md"
-            fi
-            if command -v cosign >/dev/null 2>&1; then
-              cosign sign-blob --yes --bundle passports.json.gz.sigstore.json passports.json.gz || true
-            fi
-            if [ -f passports.json.gz.sigstore.json ]; then
-              ASSETS="${ASSETS} passports.json.gz.sigstore.json"
-            fi
-            gh release upload "${{ github.event.release.tag_name }}" ${ASSETS} --clobber || true
+          set -euo pipefail
+          if [ ! -f passports.json.gz ]; then
+            echo "::error::passports.json.gz is missing; cannot publish release provenance assets."
+            exit 1
           fi
+          mcp-fingerprints export-sbom --all --format cyclonedx --output sbom.cdx.json
+          cosign sign-blob --yes --bundle sbom.cdx.json.sigstore.json sbom.cdx.json
+          sha256sum passports.json.gz > SHA256SUMS.txt
+          cosign sign-blob --yes --bundle passports.json.gz.sigstore.json passports.json.gz
+          ASSETS=(
+            "passports.json.gz"
+            "SHA256SUMS.txt"
+            "passports.json.gz.sigstore.json"
+            "sbom.cdx.json"
+            "sbom.cdx.json.sigstore.json"
+          )
+          RELEASE_DELTA_SRC="web/updates/${TAG_NAME}.md"
+          if [ -f "${RELEASE_DELTA_SRC}" ]; then
+            cp "${RELEASE_DELTA_SRC}" RELEASE_DELTA.md
+            ASSETS+=("RELEASE_DELTA.md")
+          fi
+          gh release upload "${TAG_NAME}" "${ASSETS[@]}" --clobber
 
       - name: Dispatch upstream_fingerprints_updated
         env:
