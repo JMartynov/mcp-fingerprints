@@ -63,7 +63,7 @@ def validate_sigstore_bundle(bundle: dict[str, Any] | str | Path) -> tuple[bool,
     elif isinstance(bundle, Path):
         try:
             data = json.loads(bundle.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             return False, [f"failed to read sigstore bundle file: {exc}"]
     elif isinstance(bundle, str):
         try:
@@ -92,6 +92,8 @@ def validate_sigstore_bundle(bundle: dict[str, Any] | str | Path) -> tuple[bool,
     has_msg_sig = "messageSignature" in data
     if not has_dsse and not has_msg_sig:
         errors.append("bundle must include either 'dsseEnvelope' or 'messageSignature'")
+    elif has_dsse and has_msg_sig:
+        errors.append("bundle must not include both 'dsseEnvelope' and 'messageSignature'")
     else:
         if has_dsse and (
             not isinstance(data.get("dsseEnvelope"), dict) or not data.get("dsseEnvelope")
@@ -104,6 +106,7 @@ def validate_sigstore_bundle(bundle: dict[str, Any] | str | Path) -> tuple[bool,
             errors.append("messageSignature must be a non-empty object")
 
     return len(errors) == 0, errors
+
 
 class SBOMFormat(str, Enum):
     CYCLONEDX = "cyclonedx"

@@ -180,6 +180,12 @@ def test_validate_sigstore_bundle_valid(tmp_path):
             "verificationMaterial": {"k": "v"},
             "messageSignature": "not-an-object",
         },
+        {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {"k": "v"},
+            "dsseEnvelope": {"payload": "abc"},
+            "messageSignature": {"signature": "xyz"},
+        },
     ],
 )
 def test_validate_sigstore_bundle_malformed(bad_bundle):
@@ -193,4 +199,11 @@ def test_validate_sigstore_bundle_missing_file(tmp_path):
     assert ok is False
     assert errors
 
+
+def test_validate_sigstore_bundle_binary_file(tmp_path):
+    bad = tmp_path / "binary.sigstore.json"
+    bad.write_bytes(b"\xff\xfe\x00\x01")
+    ok, errors = validate_sigstore_bundle(bad)
+    assert ok is False
+    assert errors
 
