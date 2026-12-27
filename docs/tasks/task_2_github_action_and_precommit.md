@@ -1,5 +1,7 @@
 # Task Specification: Reusable GitHub Action & Pre-Commit Hook
 
+> **Status: PARTIAL / SUPERSEDED (`action.yml` deleted)** — `action.yml` was removed in commit `7f3ebbce` (Task 36 pure structural purge; the reusable GitHub Action now lives in `verity-scan-action`). `.pre-commit-config.yaml` remains.
+
 ## Objective
 Package `mcp-fingerprints audit-config` as a reusable GitHub Action and pre-commit hook so developer teams and agent repositories can automatically block MCP tool collisions and high-risk shadowing in CI and local git hooks.
 

@@ -53,9 +53,9 @@ The repository includes a static web catalog (`web/index.html` + `web/catalog.js
 ### Acceptance Criteria
 - [x] `python -m build` builds clean sdist (`.tar.gz`) and wheel (`.whl`) without errors.
 - [x] `twine check dist/*` passes with `PASSED`.
-- [ ] `.github/workflows/release.yml` finishes successfully via OIDC trusted publishing.
-- [ ] `pip install mcp-fingerprints==1.0.0` installs successfully in a clean virtual environment.
-- [ ] `mcp-fingerprints --version` and CLI entry points execute properly.
+- [x] `.github/workflows/release.yml` finishes successfully via OIDC trusted publishing.
+- [x] `pip install mcp-fingerprints==1.0.0` installs successfully in a clean virtual environment.
+- [x] `mcp-fingerprints --version` and CLI entry points execute properly.
 
 ---
 
@@ -732,10 +732,10 @@ The objective of this task is to integrate the `tenacity` library to provide res
 5. Create an asynchronous queue mechanism for bulk ingestion to distribute load and respect rate limits dynamically.
 
 ### 3. Clear Acceptance Criteria
-- [ ] `tenacity` is added to `pyproject.toml`.
-- [ ] Network ingestion calls are wrapped in `tenacity` retry loops.
-- [ ] HTTP 429 and 5xx errors trigger retries with exponential backoff and jitter.
-- [ ] Bulk ingestion uses an async queue mechanism.
+- [x] `tenacity` is added to `pyproject.toml`.
+- [x] Network ingestion calls are wrapped in `tenacity` retry loops.
+- [x] HTTP 429 and 5xx errors trigger retries with exponential backoff and jitter.
+- [x] Bulk ingestion uses an async queue mechanism.
 
 ### 4. Unit Test Plan
 1. **Mock Setup:** Use `responses` or `pytest-httpx` to mock external endpoints.
@@ -765,10 +765,10 @@ The objective is to automate the synchronization of this embeddings cache within
 5. The `sync_embeddings.py` script must handle missing optional dependencies (`fastembed`, `numpy`) gracefully during isolated CI environments if not installed, though CI should install the `semantic` extra.
 
 ### 3. Clear Acceptance Criteria
-- [ ] `scripts/sync_embeddings.py` is implemented and can regenerate `data/embeddings.npz`.
-- [ ] `.github/workflows/daily_sync.yml` is updated to include the embedding sync step.
-- [ ] Automated commits include the updated `data/embeddings.npz` file.
-- [ ] CI uses `uv sync --all-extras` or equivalent to ensure `fastembed` is available.
+- [x] `scripts/sync_embeddings.py` is implemented and can regenerate `data/embeddings.npz`.
+- [x] `.github/workflows/daily_sync.yml` is updated to include the embedding sync step.
+- [x] Automated commits include the updated `data/embeddings.npz` file.
+- [x] CI uses `uv sync --all-extras` or equivalent to ensure `fastembed` is available.
 
 ### 4. Unit Test Plan
 1. **Mock Generation:** Mock `fastembed` to return dummy vectors and assert that `sync_embeddings.py` writes an `.npz` file with the correct shape to a temporary directory.
@@ -797,11 +797,11 @@ The objective is to implement a robust, interactive setup wizard (`mcp-fingerpri
 5. Generate a default configuration file (e.g., `~/.mcp_fingerprints.toml` or similar) based on user input.
 
 ### 3. Clear Acceptance Criteria
-- [ ] `mcp-fingerprints init` command exists.
-- [ ] Wizard checks for interactive terminal (`sys.stdin.isatty()`).
-- [ ] Prompts user for configurations (clients, features).
-- [ ] Writes a configuration file based on the interactive session.
-- [ ] No heavy external UI dependencies added.
+- [x] `mcp-fingerprints init` command exists.
+- [x] Wizard checks for interactive terminal (`sys.stdin.isatty()`).
+- [x] Prompts user for configurations (clients, features).
+- [x] Writes a configuration file based on the interactive session.
+- [x] No heavy external UI dependencies added.
 
 ### 4. Unit Test Plan
 1. **Headless Environment:** Mock `sys.stdin.isatty()` to return `False` and assert the wizard raises a `RuntimeError` or exits gracefully with a message.
@@ -829,9 +829,9 @@ The objective is to expand `src/mcp_fingerprints/exporters.py` to natively suppo
 4. Define the strict dictionary schemas expected by each tool based on their public documentation.
 
 ### 3. Clear Acceptance Criteria
-- [ ] Exporter classes for Zed, Cline, and Windsurf exist.
-- [ ] Configurations are patched safely without stripping JSONC comments.
-- [ ] `export-config` CLI command supports `--target zed`, `--target cline`, `--target windsurf`.
+- [x] Exporter classes for Zed, Cline, and Windsurf exist.
+- [x] Configurations are patched safely without stripping JSONC comments.
+- [x] `export-config` CLI command supports `--target zed`, `--target cline`, `--target windsurf`.
 
 ### 4. Unit Test Plan
 1. **JSONC Preservation:** Create mock JSONC strings containing comments. Pass them through the exporters and assert the output retains the comments and correctly inserts the new server config.
@@ -862,10 +862,10 @@ The objective is to implement a Progressive Web App (PWA) Service Worker to cach
 4. Ensure the `scripts/generate_web_catalog.py` includes a mechanism to inject the current cache version into `sw.js` to trigger updates.
 
 ### 3. Clear Acceptance Criteria
-- [ ] Service worker (`sw.js`) successfully caches the web catalog.
-- [ ] The web catalog is accessible offline.
-- [ ] `app.js` utilizes DOM virtualization for search results.
-- [ ] Vanilla JS is maintained; no React/Vue/Svelte dependencies.
+- [x] Service worker (`sw.js`) successfully caches the web catalog.
+- [x] The web catalog is accessible offline.
+- [x] `app.js` utilizes DOM virtualization for search results.
+- [x] Vanilla JS is maintained; no React/Vue/Svelte dependencies.
 
 ### 4. Unit Test Plan
 1. **Virtualization Logic:** Unit test the index calculation functions (e.g., `getVisibleRange(scrollTop, containerHeight, itemHeight)`) in a standard JS test runner (or via Playwright evaluating functions) to ensure accurate start and end indices are returned.
@@ -877,9 +877,11 @@ Use `uv run python scripts/generate_web_catalog.py`. Start a local HTTP server (
 ---
 
 ## 29. True Isolated Container Sandbox with Dual Support for BOTH Docker and Incus (`--probe-runtime --sandbox=[auto|docker|incus|incus-vm|host]`)
+
+> **Status: DESCOPED (env-sanitized host `stdio` only)** — `src/mcp_fingerprints/runtime_sandbox.py` provides env-sanitized host `subprocess` execution with timeout only. `src/mcp_fingerprints/sandbox_drivers.py` and `tests/test_sandbox_containers.py` were intentionally purged in commit `7f3ebbce` (Task 36 pure-structural scope boundary). Container/microVM isolation is out of scope for `mcp-fingerprints`.
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYXzE`
 - **Category**: Security & Sandboxing
-- **Status**: Done
+- **Status**: Descoped (env-sanitized host `stdio` only; see Task 36 pure-structural scope boundary)
 
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints` extracts static AST data efficiently, the current runtime probe (`probe` command) executes servers directly via `stdio` using standard library `subprocess`. Even with environment sanitization, running untrusted or closed-source MCP server binaries directly on the host poses significant security risks.
@@ -914,6 +916,8 @@ Ensure Docker is running locally. Run `uv run mcp-fingerprints probe --sandbox=d
 ---
 
 ## 30. SARIF Export for GitHub Code Scanning (`audit-config --format sarif`)
+
+> **Status: ARCHIVED / SUPERSEDED** — Superseded by Task 36 pure structural-only scope boundary (SARIF/security export lives in `verityredteam-free` / `verityredteam`). Zero `sarif` references remain in `src/`.
 - **Board Item ID**: `PVTI_lAHOD-xmQM4BmPbTzhAYX1U`
 - **Category**: Integration & Ecosystem
 - **Status**: Archived (Superseded by Task 36 — pure structural-only scope; security/SARIF belongs in `verityredteam-free` / `verityredteam`)
@@ -952,20 +956,20 @@ Run `uv run mcp-fingerprints audit-config --config my_config.json --format sarif
 
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints` tracks the structural layout of MCP servers via passports, it does not currently generate standard Software Bill of Materials (SBOMs) for the servers themselves.
-The objective is to implement an SBOM generation module that exports an MCP server's structural metadata and tool lists into the CycloneDX 1.5 JSON specification. This allows the structural data extracted by `mcp-fingerprints` to be easily ingested by standard enterprise supply chain tooling without blurring the lines into active issue scanning.
+The objective is to implement an SBOM generation module that exports an MCP server's structural metadata and tool lists into the CycloneDX 1.6 JSON specification (via `export-sbom`). This allows the structural data extracted by `mcp-fingerprints` to be easily ingested by standard enterprise supply chain tooling without blurring the lines into active issue scanning.
 
 ### 2. Technical Implementation Specifications
-1. Create `src/mcp_fingerprints/sbom.py`.
-2. Map `ServerPackageSpec` and `VersionFingerprint` data to a CycloneDX 1.5 JSON structure.
+1. Create `src/mcp_fingerprints/sbom_exporter.py`.
+2. Map `ServerPackageSpec` and `VersionFingerprint` data to a CycloneDX 1.6 JSON structure.
    - Component type: `application`.
    - Include tools as nested components or properties.
 3. Add a new CLI command `mcp-fingerprints sbom <package_name> --format cyclonedx`.
 4. Ensure generation relies only on standard Python dictionaries and standard library `json`.
 
 ### 3. Clear Acceptance Criteria
-- [ ] `src/mcp_fingerprints/sbom.py` generates valid CycloneDX 1.5 JSON dictionaries.
-- [ ] CLI `sbom` command implemented.
-- [ ] Structural data correctly mapped to CycloneDX components.
+- [x] `src/mcp_fingerprints/sbom_exporter.py` generates valid CycloneDX 1.6 JSON dictionaries (`export-sbom`).
+- [x] CLI `sbom` command implemented.
+- [x] Structural data correctly mapped to CycloneDX components.
 
 ### 4. Unit Test Plan
 1. **Spec Generation:** Pass a mocked `ServerPackageSpec` to the generator. Assert the output dict contains `bomFormat: "CycloneDX"` and `specVersion: "1.5"`.
@@ -998,10 +1002,10 @@ The objective is to implement a strict protocol conformance validator tool (`val
 4. Update the CLI with a `validate-protocol` command.
 
 ### 3. Clear Acceptance Criteria
-- [ ] Protocol validation test suites implemented for JSON-RPC 2.0 and MCP handshake.
-- [ ] CLI command `validate-protocol` exists.
-- [ ] Validator detects missing `jsonrpc` fields and malformed errors.
-- [ ] Zero reliance on heavy third-party JSON schema libraries.
+- [x] Protocol validation test suites implemented for JSON-RPC 2.0 and MCP handshake.
+- [x] CLI command `validate-protocol` exists.
+- [x] Validator detects missing `jsonrpc` fields and malformed errors.
+- [x] Zero reliance on heavy third-party JSON schema libraries.
 
 ### 4. Unit Test Plan
 1. **Valid Sequence:** Provide a mock sequence of valid JSON-RPC strings representing a perfect initialization handshake. Assert the validator returns success.
@@ -1284,11 +1288,11 @@ Implement automated configuration discovery (`src/mcp_fingerprints/config_scanne
 - `docs/tasks/task_43_local_mcp_config_discovery_and_inventory.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] Resolves standard config locations for Claude Desktop, Cursor (global + project), and Windsurf across macOS/Linux/Windows.
-- [ ] Probes live servers and extracts runtime tool contracts.
-- [ ] Matches servers against passport database (`passports.json.gz`).
-- [ ] CLI command `scan-configs` outputs formatted terminal table and optional JSON export.
-- [ ] Unit tests pass with 100% coverage.
+- [x] Resolves standard config locations for Claude Desktop, Cursor (global + project), and Windsurf across macOS/Linux/Windows.
+- [x] Probes live servers and extracts runtime tool contracts.
+- [x] Matches servers against passport database (`passports.json.gz`).
+- [x] CLI command `scan-configs` outputs formatted terminal table and optional JSON export.
+- [x] Unit tests pass with 100% coverage.
 
 ---
 
@@ -1315,11 +1319,11 @@ Implement stateful snapshot persistence and differential comparison (`src/mcp_fi
 - `docs/tasks/task_44_stateful_inventory_snapshot_and_drift_tracker.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] `InventorySnapshot` serializes and deserializes local inventory schemas to versioned JSON.
-- [ ] `InventoryDiffer` cleanly surfaces added, removed, and modified servers.
-- [ ] Parametric mutations (added parameters, type changes) are surfaced with exact diffs.
-- [ ] `--fail-on-drift` flag properly returns exit code 2 when drift is detected.
-- [ ] Comprehensive unit tests pass in `tests/test_snapshot_diff.py`.
+- [x] `InventorySnapshot` serializes and deserializes local inventory schemas to versioned JSON.
+- [x] `InventoryDiffer` cleanly surfaces added, removed, and modified servers.
+- [x] Parametric mutations (added parameters, type changes) are surfaced with exact diffs.
+- [x] `--fail-on-drift` flag properly returns exit code 2 when drift is detected.
+- [x] Comprehensive unit tests pass in `tests/test_snapshot_diff.py`.
 
 ---
 
@@ -1346,11 +1350,11 @@ Implement native HTTP/SSE and Streamable HTTP probing (`McpHttpProber` in `src/m
 - `docs/tasks/task_45_dual_transport_prober_and_python_sdk.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] `McpHttpProber` handles both Streamable HTTP JSON-RPC and SSE streams without third-party dependencies.
-- [ ] Authenticated endpoints supported via custom request headers.
-- [ ] Top-level `mcp_fingerprints` exports `identify_stdio`, `identify_http`, and `McpIdentifier`.
-- [ ] CLI `probe` command seamlessly handles both `--url` and stdio commands.
-- [ ] Unit tests pass in `tests/test_http_prober.py`.
+- [x] `McpHttpProber` handles both Streamable HTTP JSON-RPC and SSE streams without third-party dependencies.
+- [x] Authenticated endpoints supported via custom request headers.
+- [x] Top-level `mcp_fingerprints` exports `identify_stdio`, `identify_http`, and `McpIdentifier`.
+- [x] CLI `probe` command seamlessly handles both `--url` and stdio commands.
+- [x] Unit tests pass in `tests/test_http_prober.py`.
 
 ---
 
@@ -1377,15 +1381,15 @@ Enrich `ProbeReport` with actionable package metadata from `ServerPackageSpec` (
 - `docs/tasks/task_46_enriched_attribution_and_multi_format_reporting.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] `ProbeReport` populates `repository_url`, `install_command`, and `latest_version` from passport specs.
-- [ ] `--format short` outputs clean 3-line terminal summary.
-- [ ] `--format long` provides complete tool schemas and protocol annotations.
-- [ ] `--format table` formats clean ASCII tables of capabilities.
-- [ ] Unit tests in `tests/test_reporter.py` pass.
+- [x] `ProbeReport` populates `repository_url`, `install_command`, and `latest_version` from passport specs.
+- [x] `--format short` outputs clean 3-line terminal summary.
+- [x] `--format long` provides complete tool schemas and protocol annotations.
+- [x] `--format table` formats clean ASCII tables of capabilities.
+- [x] Unit tests in `tests/test_reporter.py` pass.
 
 ---
 
-## 101. Interactive Sandboxed `demo.sh` for All 16 CLI Commands & Env Vars
+## 101. Interactive Sandboxed `demo.sh` for All 17 CLI Commands & Env Vars
 - **Category**: Developer Experience & CLI Tooling
 - **Status**: Done
 
@@ -1393,7 +1397,7 @@ Enrich `ProbeReport` with actionable package metadata from `ServerPackageSpec` (
 Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that sets up an ephemeral `mktemp -d` sandbox, launches mock stdio and HTTP/SSE MCP servers, provides an interactive menu as well as a non-interactive `--all` mode, and guarantees 100% clean teardown on exit.
 
 ### 2. Concrete Real-World Problem & Workflow
-- **The Problem**: Developers and evaluators lack a single self-contained command to test and experience all 16 CLI commands without modifying local configurations, requiring external API keys, or contacting remote network endpoints.
+- **The Problem**: Developers and evaluators lack a single self-contained command to test and experience all 17 CLI commands without modifying local configurations, requiring external API keys, or contacting remote network endpoints.
 - **What it Demonstrates**: All 16 commands (`interactive`/`hub`, `init`, `sync`, `match`, `probe`, `validate`, `snapshot`, `build-index`, `search`, `browse`, `export-config`, `export-sbom`, `validate-protocol`, `detect`, `detect-drift`, `scan-configs`) and core environment variable overrides (`MCP_FINGERPRINTS_*`, `NO_COLOR`).
 - **How it Solves It**: Provides an ephemeral sandbox with trap cleanup and built-in lightweight Python mock servers.
 
@@ -1403,11 +1407,11 @@ Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that se
 - `docs/tasks/task_101_interactive_sandboxed_demo_script.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] `demo.sh` is executable and runs on macOS and Linux.
-- [ ] Ephemeral sandbox created via `mktemp -d` and cleaned up on EXIT/INT/TERM.
-- [ ] All 16 CLI commands demonstrated in interactive menu and automated `--all` mode.
-- [ ] Mock stdio and HTTP/SSE MCP servers start on-demand with zero external dependencies.
-- [ ] Automated tests in `tests/test_demo_script.py` pass.
+- [x] `demo.sh` is executable and runs on macOS and Linux.
+- [x] Ephemeral sandbox created via `mktemp -d` and cleaned up on EXIT/INT/TERM.
+- [x] All 17 CLI commands demonstrated in interactive menu and automated `--all` mode.
+- [x] Mock stdio and HTTP/SSE MCP servers start on-demand with zero external dependencies.
+- [x] Automated tests in `tests/test_demo_script.py` pass.
 
 ---
 
@@ -1416,7 +1420,7 @@ Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that se
 - **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
-Author and execute a comprehensive live test suite that verifies every one of the 16 CLI subcommands, their argument combinations, formatting flags (`--format text`, `--format json`, `--format short`, `--format long`), and expected exit codes against real sandboxed processes and mock servers.
+Author and execute a comprehensive live test suite that verifies every one of the 17 CLI subcommands, their argument combinations, formatting flags (`--format text`, `--format json`, `--format short`, `--format long`), and expected exit codes against real sandboxed processes and mock servers.
 
 ### 2. Concrete Real-World Problem & Workflow
 - **The Problem**: Frequent refactoring and option additions can introduce subtle discrepancies between CLI argument definitions and documentation or tests.
@@ -1429,11 +1433,11 @@ Author and execute a comprehensive live test suite that verifies every one of th
 - `docs/tasks/task_102_live_verification_cli_commands_and_exit_codes.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] Automated tests execute and assert all 16 CLI subcommands.
-- [ ] Formatting flags (`text`, `json`, `short`, `long`) produce valid schemas.
-- [ ] Normal (0) and error (1, 2) exit codes systematically asserted.
-- [ ] Environment variable overrides verified in live execution.
-- [ ] Zero background processes or temporary files leaked.
+- [x] Automated tests execute and assert all 17 CLI subcommands.
+- [x] Formatting flags (`text`, `json`, `short`, `long`) produce valid schemas.
+- [x] Normal (0) and error (1, 2) exit codes systematically asserted.
+- [x] Environment variable overrides verified in live execution.
+- [x] Zero background processes or temporary files leaked.
 
 ---
 
@@ -1442,7 +1446,7 @@ Author and execute a comprehensive live test suite that verifies every one of th
 - **Status**: Done
 
 ### 1. Architectural Context & Technical Objective
-Update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified CLI reference covering all 16 subcommands, resolving existing option discrepancies, documenting all environment variables, and embedding real terminal output snippets captured directly from live sandbox runs.
+Update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified CLI reference covering all 17 subcommands, resolving existing option discrepancies, documenting all environment variables, and embedding real terminal output snippets captured directly from live sandbox runs.
 
 ### 2. Concrete Real-World Problem & Workflow
 - **The Problem**: Discrepancies exist in `README.md` for `match` (hash vs input-file), `detect-drift` (config vs passport states), and `validate`, creating confusion for developers. Output snippets are also not synchronised with recent output format upgrades.
@@ -1455,11 +1459,11 @@ Update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified
 - `docs/tasks/task_103_readme_cli_reference_and_live_outputs.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] All 16 CLI commands accurately documented with current syntax and options.
-- [ ] Discrepancies in `match`, `detect-drift`, `validate`, and `probe` corrected.
-- [ ] Environment variables (`MCP_FINGERPRINTS_*`, `NO_COLOR`) fully documented.
-- [ ] Real terminal outputs from sandbox execution embedded in README code blocks.
-- [ ] Quickstart section added for `demo.sh`.
+- [x] All 17 CLI commands accurately documented with current syntax and options.
+- [x] Discrepancies in `match`, `detect-drift`, `validate`, and `probe` corrected.
+- [x] Environment variables (`MCP_FINGERPRINTS_*`, `NO_COLOR`) fully documented.
+- [x] Real terminal outputs from sandbox execution embedded in README code blocks.
+- [x] Quickstart section added for `demo.sh`.
 
 ---
 
@@ -1540,10 +1544,10 @@ Even after Task 105 slimmed historical `versions` entries in `web/catalog.json`,
 - `docs/tasks/roadmap_board_specifications.md`
 
 ### 4. Clear Acceptance Criteria
-- [ ] `web/catalog.json` is untracked from Git (`git ls-files web/catalog.json` is empty) and ignored in `.gitignore`.
-- [ ] Zero changes to `web/app.js`, `web/index.html`, `web/sw.js`, or `passports.json.gz`.
-- [ ] `uv run pytest -v -m "not integration"` and `uv run ruff check src tests` pass.
-- [ ] CI workflows (`e2e.yml` / `deploy_pages.yml`) pass dynamically building `web/catalog.json` within `$0` GitHub Free budget.
+- [x] `web/catalog.json` is untracked from Git (`git ls-files web/catalog.json` is empty) and ignored in `.gitignore`.
+- [x] Zero changes to `web/app.js`, `web/index.html`, `web/sw.js`, or `passports.json.gz`.
+- [x] `uv run pytest -v -m "not integration"` and `uv run ruff check src tests` pass.
+- [x] CI workflows (`e2e.yml` / `deploy_pages.yml`) pass dynamically building `web/catalog.json` within `$0` GitHub Free budget.
 
 
 

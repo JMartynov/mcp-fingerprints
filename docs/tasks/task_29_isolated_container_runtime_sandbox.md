@@ -1,5 +1,7 @@
 # Task 29: True Isolated Container Sandbox with Dual Support for BOTH Docker and Incus (`--probe-runtime --sandbox=[auto|docker|incus|incus-vm|host]`)
 
+> **Status: DESCOPED (env-sanitized host `stdio` only)** — `src/mcp_fingerprints/runtime_sandbox.py` implements `subprocess` execution with `sanitize_environment()` and `timeout` only. `src/mcp_fingerprints/sandbox_drivers.py` and `tests/test_sandbox_containers.py` were intentionally purged in commit `7f3ebbce` (Task 36 pure-structural scope boundary). Container/microVM isolation is out of scope for `mcp-fingerprints`.
+
 ### 1. Architectural Context & Technical Objective
 While `mcp_fingerprints` extracts static AST data efficiently, the current runtime probe (`probe` command) executes servers directly via `stdio` using standard library `subprocess`. Even with environment sanitization, running untrusted or closed-source MCP server binaries directly on the host poses significant security risks.
 The objective is to implement a true isolated container sandbox using Docker and Incus for runtime probing. When `--sandbox=[auto|docker|incus|incus-vm|host]` is specified (default `auto`), the engine will dynamically construct an ephemeral container (or microVM), map only the necessary stdio pipes, execute the server, and immediately destroy the container.

@@ -1,5 +1,7 @@
 # Task 100: Dry-Run Auditor Sweep Across Framework/SDK & Hub Passports (300 Targets)
 
+> **Status: Done (Verified)** — Report exists at `docs/reports/daily_web_audits/reviews/2026-11-02_framework_sdk_sweep_report.md`. *(Note: Task ID `100` collides with `task_100_web_updates_filtering_and_sorting.md`.)*
+
 > **Workflow Standard**: `docs/tasks/task_88_daily_audit_ai_workflow_and_resolution_protocol.md`  
 > **Mode**: Read-Only / Dry-Run Inspection & Analysis Report
 
@@ -17,6 +19,6 @@ Following Task 99 fixes (Markdown ADR/roadmap guardrails, `FRAMEWORK_OR_SDK` cla
    `docs/reports/daily_web_audits/reviews/2026-11-02_framework_sdk_sweep_report.md`
 
 ## 3. Acceptance Criteria
-- [ ] No unmocked outbound socket network calls in automated test suites.
-- [ ] Analysis details findings across both Cohort 1 (SDK/Frameworks) and Cohort 2 (Hub Cards).
-- [ ] Report committed to `docs/reports/daily_web_audits/reviews/2026-11-02_framework_sdk_sweep_report.md`.
+- [x] No unmocked outbound socket network calls in automated test suites.
+- [x] Analysis details findings across both Cohort 1 (SDK/Frameworks) and Cohort 2 (Hub Cards).
+- [x] Report committed to `docs/reports/daily_web_audits/reviews/2026-11-02_framework_sdk_sweep_report.md`.

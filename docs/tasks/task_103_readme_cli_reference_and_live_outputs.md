@@ -7,7 +7,7 @@
 ## 1. Architectural Context & Technical Objective
 Accurate, authoritative documentation is critical for adoption and developer trust. Currently, `README.md` contains several syntax discrepancies with the real CLI implementation (notably in `match`, `detect-drift`, and `validate`), omits complete descriptions of several format flags (such as `--format text`), lacks documentation for environment variable overrides, and uses mock outputs that do not perfectly match the live outputs produced by `src/mcp_fingerprints/reporter.py` and `src/mcp_fingerprints/cli.py`.
 
-The objective of Task 103 is to update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified CLI reference covering all 16 subcommands, their real arguments and exit codes, all supported environment variables, and real terminal output snippets captured directly from live sandbox runs.
+The objective of Task 103 is to update `README.md` and `docs/SPECIFICATION.md` with an exhaustive, 100% verified CLI reference covering all 17 subcommands, their real arguments and exit codes, all supported environment variables, and real terminal output snippets captured directly from live sandbox runs.
 
 ## 2. Technical Implementation Specifications
 
@@ -76,7 +76,7 @@ Document all supported environment variables with descriptions, default values, 
   ```
 
 ## 3. Clear Acceptance Criteria
-- [ ] `README.md` contains accurate syntax for all 16 CLI commands with zero obsolete argument patterns.
+- [ ] `README.md` contains accurate syntax for all 17 CLI commands with zero obsolete argument patterns.
 - [ ] Discrepancies in `match`, `detect-drift`, `validate`, and `probe` are completely resolved.
 - [ ] All environment variables (`MCP_FINGERPRINTS_*`, `NO_COLOR`) are clearly documented.
 - [ ] Code block output snippets in `README.md` reflect real, verified outputs generated from live execution.

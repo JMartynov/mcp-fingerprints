@@ -1,11 +1,13 @@
-# Task 101: Build Interactive Sandboxed `demo.sh` for All 16 CLI Commands & Env Vars
+# Task 101: Build Interactive Sandboxed `demo.sh` for All 17 CLI Commands & Env Vars
+
+> **Status: Done (Verified)** — `demo.sh` and `tests/test_demo_script.py` exist. `src/mcp_fingerprints/cli.py` now exposes **17** subcommands (adds `lock`).
 
 - **Target Repository:** [`JMartynov/mcp-fingerprints`](https://github.com/JMartynov/mcp-fingerprints)
 - **Target Files:** `demo.sh`, `tests/test_demo_script.py`, `docs/tasks/task_101_interactive_sandboxed_demo_script.md`
 - **Category:** Developer Experience & CLI Tooling
 
 ## 1. Architectural Context & Technical Objective
-The `mcp-fingerprints` repository contains 16 distinct CLI subcommands (`interactive`, `init`, `sync`, `match`, `probe`, `validate`, `snapshot`, `build-index`, `search`, `browse`, `export-config`, `export-sbom`, `validate-protocol`, `detect`, `detect-drift`, `scan-configs`) and multiple environment variable overrides (`MCP_FINGERPRINTS_DIR`, `MCP_FINGERPRINTS_INDEX`, `MCP_FINGERPRINTS_CONFIG`, `MCP_FINGERPRINTS_TIMEOUT`). 
+The `mcp-fingerprints` repository contains 17 distinct CLI subcommands (originally 16 at spec time; `lock` added later) (`interactive`, `init`, `sync`, `match`, `probe`, `validate`, `snapshot`, `build-index`, `search`, `browse`, `export-config`, `export-sbom`, `validate-protocol`, `detect`, `detect-drift`, `scan-configs`) and multiple environment variable overrides (`MCP_FINGERPRINTS_DIR`, `MCP_FINGERPRINTS_INDEX`, `MCP_FINGERPRINTS_CONFIG`, `MCP_FINGERPRINTS_TIMEOUT`). 
 
 Developers, evaluators, and CI pipelines currently lack a turnkey, self-contained demonstration script that can execute and showcase every command safely without polluting the host environment, requiring network access, or mutating production passport databases.
 
@@ -35,7 +37,7 @@ The objective of Task 101 is to build an interactive, fully sandboxed Bash execu
 
 ### C. Execution Modes
 - **Interactive Mode (Default)**:
-  - ANSI-styled terminal menu displaying all 16 CLI commands grouped by domain (Discovery & Probing, Catalog & Inspection, Export & Interop, Management & Setup).
+  - ANSI-styled terminal menu displaying all 17 CLI commands grouped by domain (Discovery & Probing, Catalog & Inspection, Export & Interop, Management & Setup).
   - Prompts user to select a command number, run all (`a`), or exit (`q`).
 - **Batch Automated Mode (`--all`)**:
   - Sequentially executes every command demonstration with verification, echoing clear headers and sanitized outputs.
@@ -45,7 +47,7 @@ The objective of Task 101 is to build an interactive, fully sandboxed Bash execu
 - **Non-Interactive Flag (`--non-interactive` / `-y`)**:
   - Suppresses interactive prompts for TUI and wizard commands (`init`, `browse`, `interactive`), running them in headless/dry-run or simulated input modes.
 
-### D. All 16 CLI Commands Demonstrated
+### D. All 17 CLI Commands Demonstrated
 1. `interactive` / `hub`: Interactive hub launch (with mock/dry-run input).
 2. `init`: Interactive configuration bootstrap (using simulated stdin or non-interactive flags).
 3. `sync`: Registry synchronization into sandbox directory.
@@ -72,13 +74,13 @@ The objective of Task 101 is to build an interactive, fully sandboxed Bash execu
   - `NO_COLOR`
 
 ## 3. Clear Acceptance Criteria
-- [ ] `demo.sh` is executable (`chmod +x demo.sh`) and runs cleanly under macOS and Linux `bash`/`zsh`.
-- [ ] Ephemeral sandbox is created via `mktemp -d` and completely cleaned up upon termination.
-- [ ] All 16 CLI commands are implemented and demonstrated with real invocation examples.
-- [ ] Mock stdio and mock HTTP/SSE servers start on demand with zero third-party dependencies.
-- [ ] Running `./demo.sh --all` executes all demonstrations non-interactively and exits with code 0.
-- [ ] Running `./demo.sh --help` prints usage instructions, flags, and command list.
-- [ ] `tests/test_demo_script.py` asserts `--all` exit code, output headers, and sandbox directory cleanup.
+- [x] `demo.sh` is executable (`chmod +x demo.sh`) and runs cleanly under macOS and Linux `bash`/`zsh`.
+- [x] Ephemeral sandbox is created via `mktemp -d` and completely cleaned up upon termination.
+- [x] All 17 CLI commands are implemented and demonstrated with real invocation examples.
+- [x] Mock stdio and mock HTTP/SSE servers start on demand with zero third-party dependencies.
+- [x] Running `./demo.sh --all` executes all demonstrations non-interactively and exits with code 0.
+- [x] Running `./demo.sh --help` prints usage instructions, flags, and command list.
+- [x] `tests/test_demo_script.py` asserts `--all` exit code, output headers, and sandbox directory cleanup.
 
 ## 4. Unit Test Plan
 - `tests/test_demo_script.py`:

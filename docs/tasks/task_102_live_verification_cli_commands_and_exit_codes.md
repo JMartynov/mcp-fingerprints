@@ -7,7 +7,7 @@
 ## 1. Architectural Context & Technical Objective
 While the codebase maintains extensive unit tests, CLI commands undergo frequent option evolution and flag refactoring. Discrepancies between documented options and actual CLI argument parsers can cause silent breakage or user confusion. 
 
-The objective of Task 102 is to author and execute a comprehensive live test suite that verifies every one of the 16 CLI subcommands, their argument combinations, formatting flags (`--format text`, `--format json`, `--format short`, `--format long`), and expected exit codes against real sandboxed processes and mock servers.
+The objective of Task 102 is to author and execute a comprehensive live test suite that verifies every one of the 17 CLI subcommands, their argument combinations, formatting flags (`--format text`, `--format json`, `--format short`, `--format long`), and expected exit codes against real sandboxed processes and mock servers.
 
 ## 2. Technical Implementation Specifications
 
@@ -47,7 +47,7 @@ The objective of Task 102 is to author and execute a comprehensive live test sui
 
 ## 3. Clear Acceptance Criteria
 - [ ] `tests/test_demo_script.py` and `tests/test_cli_live_sandbox.py` pass cleanly under `pytest`.
-- [ ] Every one of the 16 CLI commands is tested with real subprocess execution.
+- [ ] Every one of the 17 CLI commands is tested with real subprocess execution.
 - [ ] Formatting flags (`--format text`, `--format json`, `--format short`, `--format long`) are validated for output schema conformance.
 - [ ] Exit codes 0, 1, and 2 are systematically asserted for normal and error conditions.
 - [ ] Environment variable overrides (`MCP_FINGERPRINTS_*`) are proven to redirect paths and change behaviors.
