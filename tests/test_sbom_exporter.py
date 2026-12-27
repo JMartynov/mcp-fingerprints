@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from mcp_fingerprints.models import (
@@ -5,7 +7,12 @@ from mcp_fingerprints.models import (
     ToolContractSignature,
     VersionFingerprint,
 )
-from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
+from mcp_fingerprints.sbom_exporter import (
+    CycloneDXExporter,
+    SBOMFormat,
+    build_sigstore_attestation_metadata,
+    validate_sigstore_bundle,
+)
 
 
 @pytest.fixture
@@ -81,4 +88,109 @@ def test_purl_generation():
     )
     sbom = CycloneDXExporter.export(spec)
     assert sbom["components"][0]["purl"] == "pkg:cargo/test-server"
+
+
+def test_build_sigstore_attestation_metadata_from_sbom(sample_spec):
+    sbom = CycloneDXExporter.export(sample_spec, format=SBOMFormat.CYCLONEDX)
+    meta1 = build_sigstore_attestation_metadata(
+        sbom,
+        sigstore_bundle="passports.json.gz.sigstore.json",
+        sigstore_identity="https://github.com/test/repo/.github/workflows/release.yml@refs/tags/v1.0.0",
+        sigstore_issuer="https://token.actions.githubusercontent.com",
+    )
+    meta2 = build_sigstore_attestation_metadata(
+        sbom,
+        sigstore_bundle="passports.json.gz.sigstore.json",
+        sigstore_identity="https://github.com/test/repo/.github/workflows/release.yml@refs/tags/v1.0.0",
+        sigstore_issuer="https://token.actions.githubusercontent.com",
+    )
+    assert meta1 == meta2
+    assert len(meta1["subject_sha256"]) == 64
+    assert meta1["sigstore_bundle"] == "passports.json.gz.sigstore.json"
+    assert meta1["sigstore_identity"].startswith("https://github.com/")
+    assert meta1["sigstore_issuer"] == "https://token.actions.githubusercontent.com"
+
+
+def test_build_sigstore_attestation_metadata_from_digest_and_invalid():
+    digest = "a" * 64
+    meta = build_sigstore_attestation_metadata(digest)
+    assert meta == {
+        "subject_sha256": digest,
+        "sigstore_bundle": None,
+        "sigstore_identity": None,
+        "sigstore_issuer": None,
+    }
+    with pytest.raises(ValueError):
+        build_sigstore_attestation_metadata("   ")
+
+
+def test_validate_sigstore_bundle_valid(tmp_path):
+    dsse_bundle = {
+        "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+        "verificationMaterial": {"x509CertificateChain": {"certificates": []}},
+        "dsseEnvelope": {"payload": "e30=", "payloadType": "application/vnd.in-toto+json"},
+    }
+    ok, errors = validate_sigstore_bundle(dsse_bundle)
+    assert ok is True
+    assert errors == []
+
+    msg_bundle = {
+        "mediaType": "application/vnd.dev.sigstore.bundle+json;version=0.2",
+        "verificationMaterial": {"content": {"$case": "x509CertificateChain"}},
+        "messageSignature": {"signature": "YWJj"},
+    }
+    ok_str, errors_str = validate_sigstore_bundle(json.dumps(msg_bundle))
+    assert ok_str is True
+    assert errors_str == []
+
+    bundle_path = tmp_path / "sbom.sigstore.json"
+    bundle_path.write_text(json.dumps(dsse_bundle), encoding="utf-8")
+    ok_path, errors_path = validate_sigstore_bundle(bundle_path)
+    assert ok_path is True
+    assert errors_path == []
+
+
+@pytest.mark.parametrize(
+    "bad_bundle",
+    [
+        "{not valid json",
+        "[]",
+        {},
+        {
+            "mediaType": "application/json",
+            "verificationMaterial": {"k": "v"},
+            "dsseEnvelope": {"payload": "e30="},
+        },
+        {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {},
+            "dsseEnvelope": {"payload": "e30="},
+        },
+        {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {"k": "v"},
+        },
+        {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {"k": "v"},
+            "dsseEnvelope": {},
+        },
+        {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {"k": "v"},
+            "messageSignature": "not-an-object",
+        },
+    ],
+)
+def test_validate_sigstore_bundle_malformed(bad_bundle):
+    ok, errors = validate_sigstore_bundle(bad_bundle)
+    assert ok is False
+    assert errors
+
+
+def test_validate_sigstore_bundle_missing_file(tmp_path):
+    ok, errors = validate_sigstore_bundle(tmp_path / "missing.sigstore.json")
+    assert ok is False
+    assert errors
+
 

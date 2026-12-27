@@ -883,11 +883,11 @@ Use `uv run python scripts/generate_web_catalog.py`. Start a local HTTP server (
 - **Category**: Security & Sandboxing
 - **Status**: Descoped (env-sanitized host `stdio` only; see Task 36 pure-structural scope boundary)
 
-### 1. Architectural Context & Technical Objective
+### 1. Architectural Context & Technical Objective *(Descoped — see Task 36 pure-structural scope boundary)*
 While `mcp_fingerprints` extracts static AST data efficiently, the current runtime probe (`probe` command) executes servers directly via `stdio` using standard library `subprocess`. Even with environment sanitization, running untrusted or closed-source MCP server binaries directly on the host poses significant security risks.
 The objective is to implement a true isolated container sandbox using Docker and Incus for runtime probing. When `--sandbox=[auto|docker|incus|incus-vm|host]` is specified (default `auto`), the engine will dynamically construct an ephemeral container (or microVM), map only the necessary stdio pipes, execute the server, and immediately destroy the container.
 
-### 2. Technical Implementation Specifications
+### 2. Technical Implementation Specifications *(Descoped — see Task 36 pure-structural scope boundary)*
 1. Create `src/mcp_fingerprints/sandbox_drivers.py`.
 2. Implement a `BaseSandboxRunner` abstract base class with `run_handshake(command: list[str], timeout: float = 5.0, env: dict[str, str] | None = None) -> list[dict[str, Any]]`.
 3. Implement `DockerSandboxRunner` that invokes the `docker` CLI directly via `subprocess`. Example command: `docker run -i --rm --network none --memory 512m <image> <cmd>`. Validate with `shutil.which("docker")`.
@@ -903,7 +903,7 @@ The objective is to implement a true isolated container sandbox using Docker and
 - [ ] ~~CLI supports `--sandbox=[auto|docker|incus|incus-vm|host]`.~~ *(Descoped — purged in `7f3ebbce`)*
 - [x] Fallback/default env-sanitized `host` runner executes via `subprocess` with timeout in `src/mcp_fingerprints/runtime_sandbox.py`.
 
-### 4. Unit Test Plan
+### 4. Unit Test Plan *(Descoped — see Task 36 pure-structural scope boundary)*
 1. **Command Generation:** Unit test that `DockerSandboxRunner` generates the exact expected `docker run` command string, specifically asserting the presence of `-i`, `--rm`, and `--network none`.
 2. **Missing Docker CLI:** Mock `shutil.which('docker')` to return `None` and assert the runner raises an appropriate environment error.
 3. **Timeout Handling:** Mock `subprocess.Popen` to simulate a timeout and verify the runner forcibly kills the docker process.

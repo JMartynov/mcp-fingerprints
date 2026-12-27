@@ -1,9 +1,11 @@
 import hashlib
+import json
 import logging
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from packaging.version import InvalidVersion
@@ -13,6 +15,95 @@ from mcp_fingerprints.canonicalizer import canonicalize_json
 from mcp_fingerprints.models import ServerPackageSpec, VersionFingerprint
 
 logger = logging.getLogger(__name__)
+
+SIGSTORE_BUNDLE_MEDIA_TYPE_PREFIX = "application/vnd.dev.sigstore.bundle"
+
+
+def build_sigstore_attestation_metadata(
+    sbom_or_digest: dict[str, Any] | str,
+    *,
+    sigstore_bundle: str | None = None,
+    sigstore_identity: str | None = None,
+    sigstore_issuer: str | None = None,
+) -> dict[str, Any]:
+    """Build a detached Sigstore attestation metadata reference.
+
+    Field names (``sigstore_bundle``, ``sigstore_identity``,
+    ``sigstore_issuer``) follow ``mcp_fingerprints.lockfile`` conventions.
+    Pure-stdlib; performs no network or cryptographic verification.
+    """
+    if isinstance(sbom_or_digest, dict):
+        canonical = canonicalize_json(sbom_or_digest)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    elif isinstance(sbom_or_digest, str) and sbom_or_digest.strip():
+        digest = sbom_or_digest.strip()
+    else:
+        raise ValueError("sbom_or_digest must be a non-empty digest string or SBOM dict")
+
+    return {
+        "subject_sha256": digest,
+        "sigstore_bundle": sigstore_bundle,
+        "sigstore_identity": sigstore_identity,
+        "sigstore_issuer": sigstore_issuer,
+    }
+
+
+def validate_sigstore_bundle(bundle: dict[str, Any] | str | Path) -> tuple[bool, list[str]]:
+    """Validate the structural shape of a Sigstore bundle JSON envelope.
+
+    Checks for required top-level fields: ``mediaType``,
+    ``verificationMaterial``, and either ``dsseEnvelope`` or
+    ``messageSignature``. Pure-stdlib; does not perform cryptographic
+    signature verification.
+    """
+    errors: list[str] = []
+    data: Any
+    if isinstance(bundle, dict):
+        data = bundle
+    elif isinstance(bundle, Path):
+        try:
+            data = json.loads(bundle.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return False, [f"failed to read sigstore bundle file: {exc}"]
+    elif isinstance(bundle, str):
+        try:
+            data = json.loads(bundle)
+        except json.JSONDecodeError as exc:
+            return False, [f"invalid sigstore bundle JSON: {exc}"]
+    else:
+        return False, ["sigstore bundle must be a dict, JSON string, or Path"]
+
+    if not isinstance(data, dict):
+        return False, ["sigstore bundle root must be a JSON object"]
+
+    media_type = data.get("mediaType")
+    if not isinstance(media_type, str) or not media_type.startswith(
+        SIGSTORE_BUNDLE_MEDIA_TYPE_PREFIX
+    ):
+        errors.append(
+            f"mediaType must be a string starting with '{SIGSTORE_BUNDLE_MEDIA_TYPE_PREFIX}'"
+        )
+
+    verification_material = data.get("verificationMaterial")
+    if not isinstance(verification_material, dict) or not verification_material:
+        errors.append("verificationMaterial must be a non-empty object")
+
+    has_dsse = "dsseEnvelope" in data
+    has_msg_sig = "messageSignature" in data
+    if not has_dsse and not has_msg_sig:
+        errors.append("bundle must include either 'dsseEnvelope' or 'messageSignature'")
+    else:
+        if has_dsse and (
+            not isinstance(data.get("dsseEnvelope"), dict) or not data.get("dsseEnvelope")
+        ):
+            errors.append("dsseEnvelope must be a non-empty object")
+        if has_msg_sig and (
+            not isinstance(data.get("messageSignature"), dict)
+            or not data.get("messageSignature")
+        ):
+            errors.append("messageSignature must be a non-empty object")
+
+    return len(errors) == 0, errors
 
 class SBOMFormat(str, Enum):
     CYCLONEDX = "cyclonedx"
