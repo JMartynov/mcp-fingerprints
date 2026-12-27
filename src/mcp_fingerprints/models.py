@@ -129,9 +129,10 @@ class ToolContractSignature:
     skeleton_hash: str | None = None
     instruction_content_hash: str | None = None
     stealth_codepoints: tuple[str, ...] = ()
+    title: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "name": self.name,
             "canonical_hash": self.canonical_hash,
             "description": self.description,
@@ -149,6 +150,9 @@ class ToolContractSignature:
             "instruction_content_hash": self.instruction_content_hash,
             "stealth_codepoints": list(self.stealth_codepoints),
         }
+        if self.title is not None:
+            result["title"] = self.title
+        return result
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ToolContractSignature:
@@ -228,6 +232,8 @@ class ToolContractSignature:
             if raw_instruction_content is not None
             else None
         )
+        raw_title = data.get("title")
+        title = str(raw_title) if raw_title is not None else None
 
         return cls(
             name=str(data.get("name", "")),
@@ -246,6 +252,7 @@ class ToolContractSignature:
             skeleton_hash=skeleton_hash,
             instruction_content_hash=instruction_content_hash,
             stealth_codepoints=stealth_codepoints,
+            title=title,
         )
 
 

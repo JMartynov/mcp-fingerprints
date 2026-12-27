@@ -146,7 +146,7 @@ server.serve_forever()
 MOCK_HTTP
 
 # Start background HTTP server
-pkill -f mock_http_server.py 2>/dev/null || true
+pkill -f "$SANDBOX_DIR/mock_http_server.py" 2>/dev/null || true
 python3 "$SANDBOX_DIR/mock_http_server.py" >/dev/null 2>&1 </dev/null &
 BACKGROUND_PIDS="$BACKGROUND_PIDS $!"
 sleep 1 # Wait for server to bind
@@ -230,8 +230,8 @@ run_cmd_exit() {
     echo -e "\n------------------------------------------------------------"
     echo "▶ Executing (Expecting Exit Code $1): ${@:2}"
     echo "------------------------------------------------------------"
+    local actual_exit=0
     uv run mcp-fingerprints "${@:2}" || actual_exit=$?
-    actual_exit=${actual_exit:-0}
     if [ $actual_exit -eq $1 ]; then
         echo "✅ Exited with expected code $1"
     else

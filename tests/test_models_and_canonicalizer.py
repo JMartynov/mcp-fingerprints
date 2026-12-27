@@ -191,6 +191,34 @@ def test_tool_contract_signature_parameters_and_annotations() -> None:
     assert restored_sig.annotations == sig.annotations
 
 
+def test_tool_contract_signature_title_omitted_when_none_and_roundtrips() -> None:
+    """ToolContractSignature omits 'title' when None and round-trips cleanly when set."""
+    sig_without_title = ToolContractSignature(
+        name="read_file",
+        canonical_hash="sha256:" + "a" * 64,
+    )
+    assert sig_without_title.title is None
+    d_without = sig_without_title.to_dict()
+    assert "title" not in d_without
+
+    restored_without = ToolContractSignature.from_dict(d_without)
+    assert restored_without.title is None
+    assert "title" not in restored_without.to_dict()
+
+    sig_with_title = ToolContractSignature(
+        name="read_file",
+        canonical_hash="sha256:" + "a" * 64,
+        title="Read File",
+    )
+    d_with = sig_with_title.to_dict()
+    assert d_with["title"] == "Read File"
+
+    restored_with = ToolContractSignature.from_dict(d_with)
+    assert restored_with.title == "Read File"
+    assert restored_with.to_dict() == d_with
+    assert restored_with.canonical_hash == sig_without_title.canonical_hash
+
+
 def test_canonical_hash_preserves_determinism() -> None:
     """Ensure canonical_hash remains identical whether rich parameters/annotations are added or not."""
     tool_raw = {
