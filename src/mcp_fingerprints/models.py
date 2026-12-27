@@ -6,7 +6,7 @@ import re as _re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-TransportType = Literal["stdio", "sse", "streamable-http", "websocket"]
+TransportType = Literal["stdio", "sse", "streamable-http", "http", "websocket"]
 
 SIGSTORE_PROVENANCE_KEYS = (
     "rekor_log_index",

@@ -1,8 +1,12 @@
 import io
 import json
 import tarfile
+from typing import get_args
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from mcp_fingerprints.models import TransportType
 from mcp_fingerprints.synchronizer import PassportSynchronizer
 
 
@@ -86,6 +90,80 @@ def test_merge_and_enrich_passport_with_remote_gateway():
     assert v.connections[0]["deploymentUrl"] == "https://mcp.apiguru.app/mcp"
     assert v.capabilities.get("proxy_gateway") is True
     assert v.capabilities.get("remote_endpoint") is True
+    assert spec.transport == "streamable-http"
+    assert spec.remote_endpoint == "https://mcp.apiguru.app/mcp"
+
+
+@pytest.mark.parametrize(
+    ("connections", "expected_transport", "expected_endpoint"),
+    [
+        (
+            [{"type": "streamable-http", "deploymentUrl": "https://example.org/mcp"}],
+            "streamable-http",
+            "https://example.org/mcp",
+        ),
+        (
+            [{"type": "streamable-http", "url": "https://example.org/v2/mcp"}],
+            "streamable-http",
+            "https://example.org/v2/mcp",
+        ),
+        (
+            [{"type": "http", "deploymentUrl": "https://example.org/http-mcp"}],
+            "http",
+            "https://example.org/http-mcp",
+        ),
+        (
+            [{"type": "http", "url": "https://example.org/http-url"}],
+            "http",
+            "https://example.org/http-url",
+        ),
+        (
+            [{"type": "sse", "url": "https://example.org/sse"}],
+            "sse",
+            "https://example.org/sse",
+        ),
+        (
+            [{"type": "websocket", "url": "wss://example.org/ws"}],
+            "websocket",
+            "wss://example.org/ws",
+        ),
+        ([], "stdio", None),
+        ([{"type": "http"}], "stdio", None),
+    ],
+)
+def test_merge_and_enrich_passport_deduces_transport(
+    tmp_path,
+    connections,
+    expected_transport,
+    expected_endpoint,
+):
+    assert "http" in get_args(TransportType)
+    syncer = PassportSynchronizer(output_dir=str(tmp_path))
+    npm_data = {
+        "dist-tags": {"latest": "1.0.0"},
+        "time": {"1.0.0": "2026-01-01T00:00:00Z"},
+        "versions": {
+            "1.0.0": {
+                "name": "transport-test-mcp",
+                "version": "1.0.0",
+                "dependencies": {},
+            }
+        },
+        "description": "MCP server transport deduction test",
+    }
+
+    spec = syncer.merge_and_enrich_passport(
+        package_name="transport-test-mcp",
+        ecosystem="npm",
+        npm_data=npm_data,
+        auto_cross_resolve=False,
+        pre_extracted_connections=connections,
+        is_curated_source=True,
+    )
+
+    assert spec is not None
+    assert spec.transport == expected_transport
+    assert spec.remote_endpoint == expected_endpoint
 
 
 def test_detect_remote_gateway_from_npm_tarball_mocked():

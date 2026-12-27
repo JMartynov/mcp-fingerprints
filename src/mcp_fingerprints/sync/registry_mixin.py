@@ -413,7 +413,7 @@ class RegistrySyncMixin:
         for v in sanitized_versions:
             for conn in v.connections:
                 ctype = conn.get("type", "")
-                if ctype in ("sse", "websocket"):
+                if ctype in ("sse", "streamable-http", "http", "websocket"):
                     # Validate HTTPS/WSS schemes
                     url = conn.get("url") or conn.get("deploymentUrl") or ""
                     if url:
