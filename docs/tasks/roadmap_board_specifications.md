@@ -897,13 +897,11 @@ The objective is to implement a true isolated container sandbox using Docker and
 7. Update CLI `probe` and `sync` commands to accept `--sandbox=[auto|docker|incus|incus-vm|host]`.
 
 ### 3. Clear Acceptance Criteria
-- [ ] `DockerSandboxRunner` is implemented via standard `subprocess` calling the `docker` executable.
-- [ ] `IncusSandboxRunner` is implemented for container and microVM execution.
-- [ ] Container runs without network access (`--network none`).
-- [ ] CLI supports `--sandbox=[auto|docker|incus|incus-vm|host]`.
-- [ ] Fallback to `host` runner if docker is missing or requested.
-- [ ] Auto-detection logic (prefers Incus/Docker when present, falls back gracefully to host).
-- [ ] Fallback to `host` runner if docker is missing or requested.
+- [ ] ~~`DockerSandboxRunner` is implemented via standard `subprocess` calling the `docker` executable.~~ *(Descoped — purged in `7f3ebbce`)*
+- [ ] ~~`IncusSandboxRunner` is implemented for container and microVM execution.~~ *(Descoped — purged in `7f3ebbce`)*
+- [ ] ~~Container runs without network access (`--network none`).~~ *(Descoped — purged in `7f3ebbce`)*
+- [ ] ~~CLI supports `--sandbox=[auto|docker|incus|incus-vm|host]`.~~ *(Descoped — purged in `7f3ebbce`)*
+- [x] Fallback/default env-sanitized `host` runner executes via `subprocess` with timeout in `src/mcp_fingerprints/runtime_sandbox.py`.
 
 ### 4. Unit Test Plan
 1. **Command Generation:** Unit test that `DockerSandboxRunner` generates the exact expected `docker run` command string, specifically asserting the presence of `-i`, `--rm`, and `--network none`.
@@ -911,7 +909,7 @@ The objective is to implement a true isolated container sandbox using Docker and
 3. **Timeout Handling:** Mock `subprocess.Popen` to simulate a timeout and verify the runner forcibly kills the docker process.
 
 ### 5. Live Acceptance Test Plan
-Ensure Docker is running locally. Run `uv run mcp-fingerprints probe --sandbox=docker <test-server-image>`. Verify the probe successfully extracts tools and cleanly exits. Verify via `docker ps` that no lingering containers remain.
+*(Descoped for container/microVM drivers in commit `7f3ebbce`; container isolation belongs in `verityredteam-free` / `verityredteam`.)* Run `uv run mcp-fingerprints probe <test-server-command>` to verify env-sanitized host `stdio` probing extracts tools and cleanly exits.
 
 ---
 
@@ -963,21 +961,21 @@ The objective is to implement an SBOM generation module that exports an MCP serv
 2. Map `ServerPackageSpec` and `VersionFingerprint` data to a CycloneDX 1.6 JSON structure.
    - Component type: `application`.
    - Include tools as nested components or properties.
-3. Add a new CLI command `mcp-fingerprints sbom <package_name> --format cyclonedx`.
+3. Add a new CLI command `mcp-fingerprints export-sbom <package_name> --format cyclonedx`.
 4. Ensure generation relies only on standard Python dictionaries and standard library `json`.
 
 ### 3. Clear Acceptance Criteria
 - [x] `src/mcp_fingerprints/sbom_exporter.py` generates valid CycloneDX 1.6 JSON dictionaries (`export-sbom`).
-- [x] CLI `sbom` command implemented.
+- [x] CLI `export-sbom` command implemented.
 - [x] Structural data correctly mapped to CycloneDX components.
 
 ### 4. Unit Test Plan
-1. **Spec Generation:** Pass a mocked `ServerPackageSpec` to the generator. Assert the output dict contains `bomFormat: "CycloneDX"` and `specVersion: "1.5"`.
+1. **Spec Generation:** Pass a mocked `ServerPackageSpec` to the generator. Assert the output dict contains `bomFormat: "CycloneDX"` and `specVersion: "1.6"`.
 2. **Component Mapping:** Assert that the primary package name and version are correctly mapped to the main component's `name` and `version` fields.
 3. **PURL Validation:** Ensure the package's PURL is correctly injected into the component `purl` field.
 
 ### 5. Live Acceptance Test Plan
-Run `uv run mcp-fingerprints sbom my-mcp-server --format cyclonedx > sbom.json`. Manually inspect `sbom.json` to ensure the format is valid JSON and structurally resembles standard CycloneDX format for the specified server.
+Run `uv run mcp-fingerprints export-sbom my-mcp-server --format cyclonedx > sbom.json`. Manually inspect `sbom.json` to ensure the format is valid JSON and structurally resembles standard CycloneDX format for the specified server.
 
 ---
 
@@ -1014,9 +1012,6 @@ The objective is to implement a strict protocol conformance validator tool (`val
 
 ### 5. Live Acceptance Test Plan
 Use `uv run mcp-fingerprints validate-protocol <path-to-test-server-binary>`. The command should spawn the server, perform the handshake, deliberately send a malformed request, and verify the server's error response compliance, printing a pass/fail report to stdout.
-
-### 5. Live Acceptance Test Plan
-Ensure Docker is running locally. Run `uv run mcp-fingerprints probe --sandbox=docker <test-server-image>`. Verify the probe successfully extracts tools and cleanly exits. Verify via `docker ps` that no lingering containers remain.
 
 ---
 
@@ -1398,7 +1393,7 @@ Build an interactive, fully sandboxed Bash executable script (`demo.sh`) that se
 
 ### 2. Concrete Real-World Problem & Workflow
 - **The Problem**: Developers and evaluators lack a single self-contained command to test and experience all 17 CLI commands without modifying local configurations, requiring external API keys, or contacting remote network endpoints.
-- **What it Demonstrates**: All 16 commands (`interactive`/`hub`, `init`, `sync`, `match`, `probe`, `validate`, `snapshot`, `build-index`, `search`, `browse`, `export-config`, `export-sbom`, `validate-protocol`, `detect`, `detect-drift`, `scan-configs`) and core environment variable overrides (`MCP_FINGERPRINTS_*`, `NO_COLOR`).
+- **What it Demonstrates**: All 17 commands (`interactive`/`hub`, `init`, `sync`, `match`, `probe`, `validate`, `snapshot`, `build-index`, `search`, `browse`, `export-config`, `export-sbom`, `validate-protocol`, `detect`, `detect-drift`, `scan-configs`, `lock`) and core environment variable overrides (`MCP_FINGERPRINTS_*`, `NO_COLOR`).
 - **How it Solves It**: Provides an ephemeral sandbox with trap cleanup and built-in lightweight Python mock servers.
 
 ### 3. Target Files & Documentation to Update
@@ -1425,11 +1420,11 @@ Author and execute a comprehensive live test suite that verifies every one of th
 ### 2. Concrete Real-World Problem & Workflow
 - **The Problem**: Frequent refactoring and option additions can introduce subtle discrepancies between CLI argument definitions and documentation or tests.
 - **What it Verifies**: Every single subcommand argument combination, formatting output validity, error exit codes, and environment variable overrides.
-- **How it Solves It**: Implements end-to-end subprocess testing matrix in `tests/test_demo_script.py` and `tests/test_cli_live_sandbox.py`.
+- **How it Solves It**: Implements end-to-end subprocess testing matrix in `tests/test_demo_script.py` and `tests/test_live_cli_sandbox_invariants.py`.
 
 ### 3. Target Files & Documentation to Update
 - `tests/test_demo_script.py`
-- `tests/test_cli_live_sandbox.py`
+- `tests/test_live_cli_sandbox_invariants.py`
 - `docs/tasks/task_102_live_verification_cli_commands_and_exit_codes.md`
 
 ### 4. Clear Acceptance Criteria
