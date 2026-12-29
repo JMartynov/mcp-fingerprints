@@ -4,24 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
-import ssl
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from mcp_fingerprints.sync.http_client import _create_ssl_context
+
 logger = logging.getLogger(__name__)
 
 _OFFICIAL_REGISTRY_BASE_URL = "https://registry.modelcontextprotocol.io/v0.1/servers"
-
-
-def _get_ssl_context() -> ssl.SSLContext:
-    """Return an SSL context that works on macOS (certifi fallback to default)."""
-    try:
-        import certifi
-    except ImportError:
-        return ssl.create_default_context()
-    return ssl.create_default_context(cafile=certifi.where())
 
 
 def parse_official_registry_entry(entry: dict[str, Any]) -> dict[str, Any]:
@@ -109,7 +101,7 @@ def fetch_official_registry_servers(
                     url, headers={"User-Agent": "VerityRedTeam-MCPPassportSync/1.0"}
                 )
                 with urllib.request.urlopen(
-                    req, timeout=15, context=_get_ssl_context()
+                    req, timeout=15, context=_create_ssl_context()
                 ) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
@@ -125,7 +117,7 @@ def fetch_official_registry_servers(
         for entry in servers_on_page:
             parsed = parse_official_registry_entry(entry)
             name = parsed.get("name", "")
-            if not name:
+            if not isinstance(name, str) or not name.strip():
                 continue
             if name in name_to_index:
                 existing_idx = name_to_index[name]
@@ -138,15 +130,17 @@ def fetch_official_registry_servers(
                 continue
             name_to_index[name] = len(results)
             results.append(parsed)
-            if len(results) >= limit:
-                return results[:limit]
 
         if not servers_on_page:
+            break
+        if len(results) >= limit:
             break
 
         metadata = data.get("metadata") or {}
         next_cursor = metadata.get("nextCursor") if isinstance(metadata, dict) else None
         if not isinstance(next_cursor, str) or not next_cursor:
+            break
+        if next_cursor == cursor:
             break
         cursor = next_cursor
 

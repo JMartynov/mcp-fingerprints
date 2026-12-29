@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -146,7 +147,12 @@ def fetch_docker_mcp_registry_servers(
         if len(parts) != 3 or parts[0] != "servers" or parts[2] != "server.yaml":
             continue
         server_name = parts[1]
-        raw_url = f"{_DOCKER_MCP_REGISTRY_RAW_BASE}{path}"
+        if server_name in ("", ".", ".."):
+            continue
+        raw_url = (
+            f"{_DOCKER_MCP_REGISTRY_RAW_BASE}"
+            f"{urllib.parse.quote(path, safe='/')}"
+        )
         try:
             yaml_text = _fetch(raw_url)
         except Exception as exc:
