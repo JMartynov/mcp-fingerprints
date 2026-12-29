@@ -16,6 +16,13 @@ logger = logging.getLogger("mcp_fingerprints.synchronizer")
 def _create_ssl_context() -> ssl.SSLContext:
     """Create a verified TLS SSLContext (with optional custom CA bundle via SSL_CERT_FILE)."""
     ca_file = os.environ.get("SSL_CERT_FILE")
+    if not ca_file:
+        try:
+            import certifi
+
+            ca_file = certifi.where()
+        except ImportError:
+            ca_file = None
     return ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
 
 

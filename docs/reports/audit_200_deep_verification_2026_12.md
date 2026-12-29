@@ -4,10 +4,10 @@
 
 ## Status Summary
 
-- **DRIFT**: 51
-- **NO_TOOLS_UPSTREAM**: 20
+- **DRIFT**: 64
+- **NO_TOOLS_UPSTREAM**: 28
 - **PASS**: 44
-- **UNREACHABLE**: 85
+- **UNREACHABLE**: 64
 
 ## Results
 
@@ -25,35 +25,35 @@
 | agent-bom | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | julien040/anyquery | NO_TOOLS_UPSTREAM | 3 | 0 | False | no tools extracted from upstream source |
 | SharpNinja.McpServer.Client | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_dockerhub | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/dockerhub |
+| docker_mcp_dockerhub | DRIFT | 1 | 3 | False | names_match=False, hash_match=False |
 | jbechtel-97/dealflowpro-mcp-server | DRIFT | 0 | 5 | False | names_match=False, hash_match=False |
 | @dexical30/mcp-server-mysql | PASS | 2 | 2 | True | tool names and canonical hash match |
 | shadowgraph-unified-plugin | UNREACHABLE | 0 | 0 | False | no repository_url |
 | MCP-geo | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | tuannvm/mcp-trino | UNREACHABLE | 6 | 0 | False | HTTP 404 from GitHub |
 | Credfeto.ChangeLog.Mcp.osx-x64 | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_grafana | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/grafana |
+| docker_mcp_grafana | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | eric-tijerina/trollbridge-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @drawdb/mcp | NO_TOOLS_UPSTREAM | 11 | 0 | False | no tools extracted from upstream source |
 | mcp-server-toolkit | UNREACHABLE | 2 | 0 | False | no repository_url |
 | imagesorcery-mcp | DRIFT | 17 | 3 | False | names_match=False, hash_match=False |
 | github_xerj-org_xerj | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | HexMaster.CodingGuidelines.McpServer | DRIFT | 1 | 3 | False | names_match=False, hash_match=False |
-| docker_mcp_firecrawl | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/firecrawl |
+| docker_mcp_firecrawl | DRIFT | 1 | 13 | False | names_match=False, hash_match=False |
 | DrMkdaddy/cat-burglar | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @mymedi-ai/mcp-server | DRIFT | 20 | 5 | False | names_match=False, hash_match=False |
 | srezai-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | hyperliquid-whalealert-mcp | UNREACHABLE | 1 | 0 | False | no repository_url |
 | raychao-oao/pty-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | SqlServer.AdministrativeViews.McpServer.osx-arm64 | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_next-devtools-mcp | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/next-devtools-mcp |
+| docker_mcp_next-devtools-mcp | DRIFT | 1 | 2 | False | names_match=False, hash_match=False |
 | pwh-pwh/coin-mcp-server | DRIFT | 0 | 3 | False | names_match=False, hash_match=False |
 | @mseep/gemini-mcp-tool | DRIFT | 4 | 2 | False | names_match=False, hash_match=False |
 | newsmcp | UNREACHABLE | 0 | 0 | False | no repository_url |
 | database-sentinel | PASS | 4 | 4 | True | tool names and canonical hash match |
 | yshngg/pmcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | jihadkhawaja.MCP.FileSystem | DRIFT | 1 | 17 | False | names_match=False, hash_match=False |
-| docker_mcp_arxiv-mcp-server | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/arxiv-mcp-server |
+| docker_mcp_arxiv-mcp-server | DRIFT | 1 | 3 | False | names_match=False, hash_match=False |
 | AperionAI/shield | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @automatelab/content-distribution-mcp | DRIFT | 17 | 9 | False | names_match=False, hash_match=False |
 | aida | UNREACHABLE | 12 | 0 | False | HTTP 404 from GitHub |
@@ -74,21 +74,21 @@
 | mcp-pinecone | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | soren-achebe/backscroll | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | vvvv-mcp | DRIFT | 1 | 18 | False | names_match=False, hash_match=False |
-| docker_mcp_fetch | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/fetch |
+| docker_mcp_fetch | DRIFT | 1 | 19 | False | names_match=False, hash_match=False |
 | Sriram-PR/doc-scraper | DRIFT | 0 | 13 | False | names_match=False, hash_match=False |
 | @theyahia/tgstat-mcp | DRIFT | 14 | 13 | False | names_match=False, hash_match=False |
 | zefix-mcp-unofficial | UNREACHABLE | 1 | 0 | False | no repository_url |
 | mysql_mcp_server_pro | DRIFT | 0 | 1 | False | names_match=False, hash_match=False |
 | inth3shadows/runecho | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | Credfeto.ChangeLog.Mcp | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_neo4j | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/neo4j |
+| docker_mcp_neo4j | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | ac.mizan/registry | UNREACHABLE | 0 | 0 | False | non-GitHub repository_url: https://mizan.ac/capabilities |
 | @4everland/hosting-mcp | PASS | 3 | 3 | True | tool names and canonical hash match |
 | superglookoquery | UNREACHABLE | 0 | 0 | False | no repository_url |
 | m4r-cognitive-calibration | DRIFT | 2 | 11 | False | names_match=False, hash_match=False |
 | dagger/container-use | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | Credfeto.ChangeLog.Mcp.win-arm64 | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_markitdown | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/markitdown |
+| docker_mcp_markitdown | DRIFT | 1 | 1 | False | names_match=False, hash_match=False |
 | AceDataCloud/MCPNanoBanana | DRIFT | 0 | 3 | False | names_match=False, hash_match=False |
 | @cardor/heimdall-mcp | UNREACHABLE | 0 | 0 | False | no repository_url |
 | stemsplit-mcp | PASS | 1 | 1 | True | tool names and canonical hash match |
@@ -102,55 +102,55 @@
 | lilbee | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | sonirico/mcp-stockfish | PASS | 1 | 1 | True | tool names and canonical hash match |
 | ElBruno.ModelContextProtocol.MCPToolRouter | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_playwright | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/playwright |
+| docker_mcp_playwright | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | @mcpfun/mcp-server-leetcode | DRIFT | 0 | 7 | False | names_match=False, hash_match=False |
 | bitbucket-mcp | DRIFT | 0 | 49 | False | names_match=False, hash_match=False |
 | knowledge-rag | DRIFT | 13 | 13 | False | names_match=True, hash_match=False |
 | aoci-spec/aoci-code | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | ArasMcpServer | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_hyperbrowser | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/hyperbrowser |
+| docker_mcp_hyperbrowser | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | joelgombin/andre-mcp | DRIFT | 0 | 15 | False | names_match=False, hash_match=False |
 | @isaacphi/mcp-gdrive | DRIFT | 4 | 3 | False | names_match=False, hash_match=False |
 | pinkpixel-dev/web-scout-mcp | UNREACHABLE | 2 | 0 | False | non-GitHub repository_url: https://web-scout-mcp--pinkpixel-dev.run.tools |
 | dbt-docs-mcp | DRIFT | 0 | 1 | False | names_match=False, hash_match=False |
 | st3v3nmw/sourcerer-mcp | PASS | 5 | 5 | True | tool names and canonical hash match |
 | OPCFoundation.NetStandard.Opc.Ua.Mcp.Diagnostics | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_sonarqube | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/sonarqube |
+| docker_mcp_sonarqube | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | ffroliva/gflow-cli | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @theyahia/unisender-mcp | DRIFT | 0 | 10 | False | names_match=False, hash_match=False |
 | monity-mcp | DRIFT | 18 | 50 | False | names_match=False, hash_match=False |
 | agent-deploy-dashboard-mcp | UNREACHABLE | 9 | 0 | False | no repository_url |
 | github_txn2_kubefwd | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | Microsoft.PowerApps.CanvasAuthoring.McpServer.win-x64 | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_aws-core-mcp-server | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/aws-core-mcp-server |
+| docker_mcp_aws-core-mcp-server | DRIFT | 1 | 14 | False | names_match=False, hash_match=False |
 | felixpg13-glitch/spendshield | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @louis030195/apollo-io-mcp | PASS | 7 | 7 | True | tool names and canonical hash match |
 | scamcheck-mcp-server | PASS | 1 | 1 | True | tool names and canonical hash match |
 | ada-turbo-ai-mcp | NO_TOOLS_UPSTREAM | 3 | 0 | False | no tools extracted from upstream source |
 | dotemacs/domain-lookup-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | Azure.Bicep.McpServer.Core | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_npm-sentinel | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/npm-sentinel |
+| docker_mcp_npm-sentinel | DRIFT | 1 | 19 | False | names_match=False, hash_match=False |
 | Ritwikjoshi/ritwikjoshi-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @zennolab/zennobrowser-mcp-server | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | balatro-mcp | DRIFT | 4 | 2 | False | names_match=False, hash_match=False |
 | citeguard-cli | DRIFT | 0 | 2 | False | names_match=False, hash_match=False |
 | inspektor-gadget/ig-mcp-server | NO_TOOLS_UPSTREAM | 11 | 0 | False | no tools extracted from upstream source |
 | SqlServer.AdministrativeViews.McpServer.linux-x64 | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_memory | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/memory |
+| docker_mcp_memory | DRIFT | 1 | 19 | False | names_match=False, hash_match=False |
 | ai.agentutility/mcp-prooflayer | UNREACHABLE | 0 | 0 | False | HTTP 404 from GitHub |
 | @pluggedin/pluggedin-mcp-proxy | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | mcp-claude-spotify | UNREACHABLE | 19 | 0 | False | no repository_url |
 | scrapecrate-mcp | PASS | 1 | 1 | True | tool names and canonical hash match |
 | bivex/kanboard-mcp | PASS | 171 | 171 | True | tool names and canonical hash match |
 | mcpserver.openxml.stdio | DRIFT | 1 | 6 | False | names_match=False, hash_match=False |
-| docker_mcp_audiense-insights | UNREACHABLE | 10 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/audiense-insights |
+| docker_mcp_audiense-insights | DRIFT | 10 | 8 | False | names_match=False, hash_match=False |
 | sh6drack/zen-mcp | DRIFT | 0 | 20 | False | names_match=False, hash_match=False |
 | @ai-by-design/primitiv | DRIFT | 9 | 9 | False | names_match=True, hash_match=False |
 | comet-mcp | DRIFT | 0 | 6 | False | names_match=False, hash_match=False |
 | mcp-ping-pong | UNREACHABLE | 0 | 0 | False | no repository_url |
 | computer-use-linux | DRIFT | 20 | 25 | False | names_match=False, hash_match=False |
 | AIGuiders.McpToolManifest | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_clickhouse | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/clickhouse |
+| docker_mcp_clickhouse | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | rrweb-stack | UNREACHABLE | 0 | 0 | False | no repository_url |
 | @ragieai/mcp-server | PASS | 1 | 1 | True | tool names and canonical hash match |
 | eslint-plugin-mcp-sdk-security | DRIFT | 30 | 4 | False | names_match=False, hash_match=False |
@@ -164,7 +164,7 @@
 | alpha-vantage-mcp | UNREACHABLE | 12 | 0 | False | no repository_url |
 | github_alpkeskin_mosint | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | SqlServer.AdministrativeViews.McpServer.win-x64 | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_notion | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/notion |
+| docker_mcp_notion | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | mcp-shell-server | UNREACHABLE | 0 | 0 | False | non-GitHub repository_url: https://pypi.org/project/mcp-shell-server/ |
 | @7shep/universal-mcp | DRIFT | 4 | 4 | False | names_match=True, hash_match=False |
 | witnessd-mcp | DRIFT | 3 | 3 | False | names_match=True, hash_match=False |
@@ -185,28 +185,28 @@
 | reddit-summarizer-mcp | UNREACHABLE | 3 | 0 | False | no repository_url |
 | ckanthony/gin-mcp | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | Hexalith.Memories.Mcp | DRIFT | 1 | 6 | False | names_match=False, hash_match=False |
-| docker_mcp_dynatrace-mcp-server | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/dynatrace-mcp-server |
+| docker_mcp_dynatrace-mcp-server | DRIFT | 1 | 17 | False | names_match=False, hash_match=False |
 | BijectiveLabs/trading-research-agents | PASS | 0 | 0 | True | empty toolset (0 == 0) |
 | @fakasys/youtube-transcript-mcp | UNREACHABLE | 0 | 0 | False | HTTP 404 from GitHub |
 | jordan-s648/PolymarketScan | UNREACHABLE | 8 | 0 | False | non-GitHub repository_url: https://polymarketscan--jordan-s648.run.tools |
 | etf-flow-mcp | UNREACHABLE | 1 | 0 | False | no repository_url |
 | github_0xMassi_webclaw | DRIFT | 10 | 14 | False | names_match=False, hash_match=False |
 | OpenApiMcpNet | UNREACHABLE | 1 | 0 | False | no repository_url |
-| docker_mcp_mcp-discord | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/mcp-discord |
+| docker_mcp_mcp-discord | DRIFT | 1 | 20 | False | names_match=False, hash_match=False |
 | sturs49/cryptotaxedge-mcp | UNREACHABLE | 0 | 0 | False | non-GitHub repository_url: https://mcp.cryptotaxedge.com |
 | @mseep/obsidian-mcp-server | UNREACHABLE | 0 | 0 | False | no repository_url |
 | jobctl-mcp | UNREACHABLE | 0 | 0 | False | no repository_url |
 | cadence | UNREACHABLE | 0 | 0 | False | no repository_url |
 | activemind-merchant | PASS | 4 | 4 | True | tool names and canonical hash match |
 | Stef.ModelContextProtocol.SemanticKernel | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_duckduckgo | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/duckduckgo |
+| docker_mcp_duckduckgo | DRIFT | 1 | 3 | False | names_match=False, hash_match=False |
 | moxno/privacyscrubber-mcp | DRIFT | 0 | 36 | False | names_match=False, hash_match=False |
 | @apirro/mcp | PASS | 6 | 6 | True | tool names and canonical hash match |
 | dragon-mcp | UNREACHABLE | 0 | 0 | False | no repository_url |
 | typst-mcp | UNREACHABLE | 8 | 0 | False | no repository_url |
 | mcp-core | PASS | 1 | 1 | True | tool names and canonical hash match |
 | Stef.ModelContextProtocol.Schema | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
-| docker_mcp_obsidian | UNREACHABLE | 1 | 0 | False | non-GitHub repository_url: https://hub.docker.com/r/mcp/obsidian |
+| docker_mcp_obsidian | NO_TOOLS_UPSTREAM | 1 | 0 | False | no tools extracted from upstream source |
 | SidneyBissoli/ibge-br-mcp | UNREACHABLE | 0 | 0 | False | non-GitHub repository_url: https://ibge-br-mcp--sidneybissoli.run.tools |
 | @ashwinighuge/jenkins-mcp-server | DRIFT | 0 | 21 | False | names_match=False, hash_match=False |
 | byok-observability-mcp | DRIFT | 24 | 9 | False | names_match=False, hash_match=False |

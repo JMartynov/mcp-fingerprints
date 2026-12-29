@@ -2,6 +2,59 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.6.10
+
+> **Release Version**: `v1.6.10`  
+> **Release Date**: 2026-12-29  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.10` adds the `docker/mcp-registry` crawler, `npm` → GitHub AST fallback, and continues 200-MCP audit enrichment:
+1. **Task 114 (`docker/mcp-registry` & Audit Enrichment)**: Added `docker/mcp-registry` (`servers/*/server.yaml`) crawler in `src/mcp_fingerprints/crawler/docker_mcp_registry.py`, `npm` → GitHub AST fallback, `start_substage` ordering fixes in `registry_mixin.py`, and `http_client` `certifi` SSL fallback.
+2. **Catalog & Snapshot**: Enriched 22 `docker_mcp_*` passports, reducing 200-MCP `UNREACHABLE` count from `85` to `64`, and rebuilt `passports.json.gz` (`6,749` passports).
+3. **Docs & Release**: Updated `README.md`, `docs/README.md`, `docs/SPECIFICATION.md`, `CHANGELOG.md`, and `TASK_BOARD.md` for `1.6.10` (`6,554` passport files / `6,784` validated entries, `760+` tests).
+
+---
+
+# Release Notes - v1.6.9
+
+> **Release Version**: `v1.6.9`  
+> **Release Date**: 2026-12-29  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.9` delivers the Official MCP Registry v0.1 crawler and the 200-MCP deep source-truth verification audit:
+1. **Task 112 (Official MCP Registry v0.1 Upgrade)**: Added `src/mcp_fingerprints/crawler/mcp_registry.py` and `src/mcp_fingerprints/sync/registry_mixin.py` integration with cursor checkpointing, plus `docs/research/mcp_fingerprint_sources_proposal_2026_12.md`.
+2. **Task 113 (200-MCP Deep Source-Truth Verification Audit)**: Added `scripts/audit_200_deep_verification.py`, `tests/test_audit_200_deep_verification.py`, and `docs/reports/audit_200_deep_verification_2026_12.md` (`44 PASS`, `51 DRIFT`, `20 NO_TOOLS_UPSTREAM`, `85 UNREACHABLE`), plus `certifi` SSL fallback and deterministic hash fixes.
+
+---
+
+# Release Notes - v1.6.8
+
+> **Release Version**: `v1.6.8`  
+> **Release Date**: 2026-12-24  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.8` adds Sigstore keyless SBOM attestation, hosted URL exports, and a `crapkit` passport refresh:
+1. **Hosted URL Export (#125)**: Exported hosted URLs for `streamable-http` passports (`b70fd796`).
+2. **Task 110 (Sigstore Keyless SBOM Attestation)**: Added `verify_sigstore_bundle_crypto()` in `src/mcp_fingerprints/sbom_exporter.py`, optional `sigstore>=4.0.0` extra, and `.github/workflows/release.yml` keyless signing.
+3. **Task 111 & Quality**: Refreshed `JeanFrancoisGagne/crapkit` `0.9.0` passport, cleared `scripts/` `ruff` lint errors (`51 -> 0`) and expanded CI ruff gate, persisted `ToolContractSignature.title`, and hardened `demo.sh` cleanup.
+
+---
+
 # Release Notes - v1.6.7
 
 > **Release Version**: `v1.6.7`  

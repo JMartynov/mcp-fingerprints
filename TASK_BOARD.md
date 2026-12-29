@@ -1,6 +1,6 @@
 # TASK_BOARD.md — `mcp-fingerprints`
 
-> **Package Version:** `1.6.9` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
+> **Package Version:** `1.6.10` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
 > **Passport Corpus:** `6,554` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`; `6,784` total entries validated by `validate_passports.py`)  
 > **Last Reconciled:** 2026-12-29  
 > **Detailed Specs:** [`docs/tasks/roadmap_board_specifications.md`](docs/tasks/roadmap_board_specifications.md)
@@ -43,6 +43,7 @@
 | **111** | Refresh Passport for `JeanFrancoisGagne/crapkit` `0.9.0` | [`docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md`](docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md) · [Issue #114](https://github.com/JMartynov/mcp-fingerprints/issues/114); `data/fingerprints/JeanFrancoisGagne_crapkit.json` updated with `0.9.0` (12 tools, `capabilities.tools: true`, `toolset_canonical_hash: sha256:f010d152d...`, historical `0.7.5` preserved) and `passports.json.gz` rebuilt |
 | **112** | New MCP Fingerprint Sources Research & Official MCP Registry v0.1 Upgrade | [`docs/research/mcp_fingerprint_sources_proposal_2026_12.md`](docs/research/mcp_fingerprint_sources_proposal_2026_12.md), `src/mcp_fingerprints/crawler/mcp_registry.py`, `src/mcp_fingerprints/crawler/__init__.py`, `src/mcp_fingerprints/sync/registry_mixin.py`, `tests/test_official_registry_crawler.py` |
 | **113** | 200-MCP Deep Source-Truth Verification Audit | [`docs/reports/audit_200_deep_verification_2026_12.md`](docs/reports/audit_200_deep_verification_2026_12.md), `scripts/audit_200_deep_verification.py`, `tests/test_audit_200_deep_verification.py` (`44 PASS`, `51 DRIFT`, `20 NO_TOOLS_UPSTREAM`, `85 UNREACHABLE`) |
+| **114** | `docker/mcp-registry` Crawler & Audit Enrichment | `src/mcp_fingerprints/crawler/docker_mcp_registry.py`, `npm` → GitHub AST fallback, `start_substage` ordering fixes in `registry_mixin.py`, `http_client` `certifi` SSL fallback, and 22 `docker_mcp_*` passports enriched reducing 200-MCP `UNREACHABLE` from `85` to `64` |
 | **21** | Clean Architecture: Ecosystem Boundary Documentation & Governance | All 5 roadmap ACs checked; `tests/test_community_health.py` (`6 passed`) |
 | **Lint Gate (`ruff check src tests scripts`)** | Done | **0 errors** (`src`/`tests` `hub_resolver.py` `SIM102` fixed, `scripts/` `51 → 0`; enforced in CI `.github/workflows/e2e.yml`) |
 
@@ -50,7 +51,7 @@
 
 | Item | Status | Notes |
 | :--- | :--- | :--- |
-| **`CHANGELOG.md`** | Current | Updated through `v1.6.7` |
+| **`CHANGELOG.md`** | Current | Updated through `v1.6.10` |
 
 ### Archived / Superseded / Descoped (Pure-Structural Scope Boundary)
 
@@ -64,7 +65,5 @@
 
 ### Backlog
 
-- **PyPI `1.6.9` Publish**: `dist/mcp_fingerprints-1.6.9*` built locally; publish with `UV_PUBLISH_TOKEN` or CI OIDC when available.
-- **200-MCP Audit Re-Enrichment**: Re-run `mcp-fingerprints sync --enrich-ast` on the `51 DRIFT` cohort (zero-tool/under-extracted passports with 2–20 upstream AST tools) and integrate `github.com/docker/mcp-registry` (`servers/*/server.yaml`) to resolve `docker_mcp_*` `UNREACHABLE` entries.
-- **`registry_mixin.py` Checkpoint & Test Polish**: Clean up `start_substage` `"polyglot"` tuples (`L1125`, `L1201`) and add a unit test for Official Registry cursor checkpointing in `discover_new_mcps`.
+- **200-MCP Audit Re-Enrichment (DRIFT Cohort)**: Re-run `mcp-fingerprints sync --enrich-ast` on the remaining `51 DRIFT` cohort (zero-tool/under-extracted passports with 2–20 upstream AST tools).
 - No standalone wrapper AST re-index script exists in `scripts/`, though module-level re-indexers exist in `src/mcp_fingerprints/reindex_sdk_passports.py` and `src/mcp_fingerprints/reindex_golang_passports.py` (`daily_sync.yml` handles `add_tool` docstrings in future syncs).
