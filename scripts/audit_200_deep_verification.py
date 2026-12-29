@@ -154,13 +154,6 @@ def select_stratified_200(
 def _get_ssl_context() -> ssl.SSLContext:
     """Return an SSL context that works on macOS (certifi / project helper)."""
     try:
-        import certifi
-    except ImportError:
-        pass
-    else:
-        return ssl.create_default_context(cafile=certifi.where())
-
-    try:
         from mcp_fingerprints.sync.http_client import _create_ssl_context
 
         ctx = _create_ssl_context()
@@ -433,7 +426,7 @@ def _fetch_github_sources(
         return [], "no matching source files"
 
     candidates.sort(key=_rank_candidate)
-    top_candidates = candidates[:5]
+    top_candidates = candidates[:15]
 
     sources: list[tuple[str, str]] = []
     for path in top_candidates:
@@ -504,6 +497,7 @@ def verify_passport_against_source(
 
     extracted: list[dict[str, Any]] = []
     seen_names: set[str] = set()
+    seen_empty_keys: set[tuple[str, str, str]] = set()
     for code, ext in sources:
         try:
             if ext:
@@ -519,20 +513,36 @@ def verify_passport_against_source(
             if not isinstance(tool, dict):
                 continue
             name = tool.get("name", "") or ""
-            if name and name in seen_names:
-                continue
             params = tool.get("parameters")
             if not isinstance(params, dict):
                 params = tool.get("inputSchema") or tool.get("input_schema") or {}
+            normalized_params = params if isinstance(params, dict) else {}
+
             if name:
+                if name in seen_names:
+                    continue
                 seen_names.add(name)
-            extracted.append(
-                {
-                    "name": name,
-                    "description": tool.get("description", "") or "",
-                    "parameters": params if isinstance(params, dict) else {},
-                }
-            )
+            else:
+                empty_key = (
+                    name,
+                    str(tool.get("description", "") or ""),
+                    json.dumps(
+                        normalized_params, sort_keys=True, separators=(",", ":")
+                    ),
+                )
+                if empty_key in seen_empty_keys:
+                    continue
+                seen_empty_keys.add(empty_key)
+
+            extracted_tool: dict[str, Any] = {
+                "name": name,
+                "description": tool.get("description", "") or "",
+                "parameters": normalized_params,
+            }
+            for optional_key in ("outputSchema", "annotations", "title"):
+                if optional_key in tool:
+                    extracted_tool[optional_key] = tool[optional_key]
+            extracted.append(extracted_tool)
     extracted_tool_count = len(extracted)
 
     if extracted_tool_count == 0 and stored_tool_count > 0:
@@ -553,6 +563,12 @@ def verify_passport_against_source(
         ),
         compute_toolset_canonical_hash(
             canonical_extracted, canonicalizer_version="1.x"
+        ),
+        compute_toolset_canonical_hash(
+            extracted, canonicalizer_version="2.0.0"
+        ),
+        compute_toolset_canonical_hash(
+            extracted, canonicalizer_version="1.x"
         ),
         _canonical_toolset_hash(extracted),
     }
