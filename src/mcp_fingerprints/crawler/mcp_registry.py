@@ -20,9 +20,10 @@ def parse_official_registry_entry(entry: dict[str, Any]) -> dict[str, Any]:
     Handles both wrapped entries (``{"server": {...}, "_meta": {...}}``) and
     bare server dicts gracefully.
     """
+    entry = entry if isinstance(entry, dict) else {}
     server = entry.get("server")
     if not isinstance(server, dict):
-        server = entry if isinstance(entry, dict) else {}
+        server = entry
 
     name = server.get("name", "") or ""
     version = server.get("version", "") or ""
@@ -31,8 +32,10 @@ def parse_official_registry_entry(entry: dict[str, Any]) -> dict[str, Any]:
     repository = server.get("repository") or {}
     repository_url = repository.get("url") if isinstance(repository, dict) else None
 
-    packages = list(server.get("packages") or [])
-    remotes = list(server.get("remotes") or [])
+    raw_packages = server.get("packages")
+    packages = list(raw_packages) if isinstance(raw_packages, list) else []
+    raw_remotes = server.get("remotes")
+    remotes = list(raw_remotes) if isinstance(raw_remotes, list) else []
 
     meta = entry.get("_meta") if isinstance(entry, dict) else None
     official_meta = {}
@@ -105,6 +108,8 @@ def fetch_official_registry_servers(
             break
 
         servers_on_page = data.get("servers") or []
+        if not isinstance(servers_on_page, list):
+            break
         for entry in servers_on_page:
             parsed = parse_official_registry_entry(entry)
             name = parsed.get("name", "")
@@ -120,7 +125,7 @@ def fetch_official_registry_servers(
 
         metadata = data.get("metadata") or {}
         next_cursor = metadata.get("nextCursor") if isinstance(metadata, dict) else None
-        if not next_cursor:
+        if not isinstance(next_cursor, str) or not next_cursor:
             break
         cursor = next_cursor
 

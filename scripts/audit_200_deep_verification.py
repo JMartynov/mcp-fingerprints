@@ -26,7 +26,10 @@ _PASSPORT_SKIP_FILES = {"sync_state.json", "index.json", ".passport_index.pickle
 def _canonicalize_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Normalize tools to ``{name, description, parameters}`` sorted by name."""
     normalized: list[dict[str, Any]] = []
-    for tool in sorted(tools, key=lambda t: t.get("name", "") if isinstance(t, dict) else ""):
+    for tool in sorted(
+        tools,
+        key=lambda t: (t.get("name") or "") if isinstance(t, dict) else "",
+    ):
         if not isinstance(tool, dict):
             continue
         params = tool.get("parameters")
@@ -143,7 +146,7 @@ def select_stratified_200(
     return selected[:limit]
 
 
-def _default_fetcher(passport: dict[str, Any], passport_path: Path) -> str | None:
+def _default_fetcher(passport: dict[str, Any], _passport_path: Path) -> str | None:
     """Best-effort upstream source fetcher for default (non-injected) runs."""
     repo = str(passport.get("repository_url") or "")
     headers = {"User-Agent": "VerityRedTeam-Audit/1.0"}
@@ -254,7 +257,7 @@ def verify_passport_against_source(
 
     computed_hash = _canonical_toolset_hash(extracted)
     stored_names = sorted(
-        t.get("name", "") for t in stored_tools if isinstance(t, dict)
+        (t.get("name") or "") for t in stored_tools if isinstance(t, dict)
     )
     extracted_names = sorted(t["name"] for t in extracted)
     names_match = stored_names == extracted_names
