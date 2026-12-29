@@ -236,7 +236,9 @@ class RegistrySyncMixin:
             elif isinstance(repo_field, str):
                 repo_raw = repo_field
             if not repo_raw:
-                repo_raw = npm_data.get("homepage") or npm_data.get("bugs", {}).get("url")
+                bugs = npm_data.get("bugs")
+                bugs_url = bugs.get("url") if isinstance(bugs, dict) else ""
+                repo_raw = npm_data.get("homepage") or bugs_url
             if repo_raw:
                 normalized_repo = _normalize_github_repo_url(repo_raw)
                 if normalized_repo:
@@ -397,6 +399,8 @@ class RegistrySyncMixin:
             srv = official_registry_data.get("server", {})
             reg_v = srv.get("version", "1.0.0")
             if not all_versions:
+                if existing_spec and existing_spec.versions:
+                    all_versions.extend(existing_spec.versions)
                 v_fp = build_version_fingerprint(
                     version=reg_v,
                     tools=tools,
@@ -411,7 +415,15 @@ class RegistrySyncMixin:
                 )
                 v_fp_dict = v_fp.to_dict()
                 v_fp_dict["connections"] = connections
-                all_versions.append(VersionFingerprint.from_dict(v_fp_dict))
+                reg_fp = VersionFingerprint.from_dict(v_fp_dict)
+                existing_idx = next(
+                    (i for i, v in enumerate(all_versions) if v.version == reg_v),
+                    None,
+                )
+                if existing_idx is not None:
+                    all_versions[existing_idx] = reg_fp
+                else:
+                    all_versions.append(reg_fp)
 
         # If no multi-version releases (e.g. standalone Smithery/catalog server), preserve existing versions and add/update target version
         if not all_versions:
@@ -1572,7 +1584,9 @@ class RegistrySyncMixin:
             # Maven
             for pkg in indexer.discover_maven():
                 pkg_name = pkg["name"]
-                safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                safe_pkg = re.sub(
+                    r"[^a-zA-Z0-9._-]", "_", pkg_name
+                ).strip("._")
                 if not safe_pkg:
                     continue
                 clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
@@ -1607,7 +1621,9 @@ class RegistrySyncMixin:
             # NuGet
             for pkg in indexer.discover_nuget():
                 pkg_name = pkg["name"]
-                safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                safe_pkg = re.sub(
+                    r"[^a-zA-Z0-9._-]", "_", pkg_name
+                ).strip("._")
                 if not safe_pkg:
                     continue
                 clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
