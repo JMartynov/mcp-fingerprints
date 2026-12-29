@@ -1008,13 +1008,13 @@ class RegistrySyncMixin:
 
         probed_count = 0
         try:
-            batch_size = min(
-                max(max_workers, 1),
-                max(limit - enriched_count, 1),
-            )
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 offset = 0
                 while offset < len(candidates_to_probe) and enriched_count < limit:
+                    batch_size = min(
+                        max(max_workers, 1),
+                        max(limit - enriched_count, 1),
+                    )
                     batch = candidates_to_probe[offset:offset + batch_size]
                     offset += len(batch)
                     futures = {executor.submit(_process_candidate, c): c for c in batch}
