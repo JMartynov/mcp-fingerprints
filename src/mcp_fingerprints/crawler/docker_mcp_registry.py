@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import ssl
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -22,22 +21,15 @@ _DOCKER_MCP_REGISTRY_RAW_BASE = (
 )
 
 
-def _get_ssl_context() -> ssl.SSLContext:
-    """Return an SSL context that works on macOS (certifi fallback to default)."""
-    try:
-        import certifi
-    except ImportError:
-        return ssl.create_default_context()
-    return ssl.create_default_context(cafile=certifi.where())
-
-
 def _default_fetch_text(url: str) -> str:
+    from mcp_fingerprints.sync.http_client import _create_ssl_context
+
     headers = {"User-Agent": "VerityRedTeam-MCPPassportSync/1.0"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15, context=_get_ssl_context()) as resp:
+    with urllib.request.urlopen(req, timeout=15, context=_create_ssl_context()) as resp:
         return resp.read().decode("utf-8")
 
 

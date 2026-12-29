@@ -107,6 +107,30 @@ def discover_go_mcp_servers(query: str) -> list[dict[str, Any]]:
         return []
 
 
+def _normalize_github_repo_url(repo_url: str | None) -> str | None:
+    """Normalize common GitHub repository URL forms to https://github.com/owner/repo."""
+    if not repo_url or not isinstance(repo_url, str):
+        return None
+    cleaned = repo_url.strip()
+    if not cleaned:
+        return None
+    cleaned = cleaned.split("#", 1)[0].strip()
+    cleaned = cleaned.removeprefix("git+")
+    if cleaned.startswith("github:"):
+        cleaned = f"https://github.com/{cleaned[len('github:'):]}"
+    elif cleaned.startswith("git@github.com:"):
+        cleaned = f"https://github.com/{cleaned[len('git@github.com:'):]}"
+    elif cleaned.startswith("git://github.com/"):
+        cleaned = f"https://github.com/{cleaned[len('git://github.com/'):]}"
+    elif cleaned.startswith("ssh://git@github.com/"):
+        cleaned = f"https://github.com/{cleaned[len('ssh://git@github.com/'):]}"
+    cleaned = cleaned.removesuffix(".git")
+    cleaned = cleaned.rstrip("/")
+    if "github.com" not in cleaned:
+        return None
+    return cleaned
+
+
 class RegistrySyncMixin:
     """Mixin providing passport merging, updates, enrichment, discovery, and probing."""
 
@@ -803,16 +827,16 @@ class RegistrySyncMixin:
                                 if not repo_raw:
                                     repo_raw = npm_meta.get("homepage")
                                 if isinstance(repo_raw, str) and repo_raw.strip():
-                                    clean_repo = re.sub(r"^git\+", "", repo_raw.strip())
-                                    clean_repo = re.sub(r"\.git$", "", clean_repo)
-                                    clean_repo = re.sub(
-                                        r"^git://", "https://", clean_repo
+                                    repo_to_check = _normalize_github_repo_url(
+                                        repo_raw
                                     )
-                                    clean_repo = re.sub(
-                                        r"^ssh://git@", "https://", clean_repo
-                                    )
-                                    repo_to_check = clean_repo
-                        if repo_to_check:
+                        repo_to_check = _normalize_github_repo_url(repo_to_check)
+                        if repo_to_check and not (spec.repository_url or "").strip():
+                            spec_dict = spec.to_dict()
+                            spec_dict["repository_url"] = repo_to_check
+                            spec = ServerPackageSpec.from_dict(spec_dict)
+                        if repo_to_check and "github.com" in repo_to_check:
+                            repo_missing = False
                             try:
                                 fallback_tools = (
                                     self._extract_ast_tools_from_github(
@@ -820,6 +844,9 @@ class RegistrySyncMixin:
                                     )
                                     or []
                                 )
+                            except ArchiveNotFoundError:
+                                repo_missing = True
+                                fallback_tools = []
                             except Exception as exc:
                                 logger.debug(
                                     "npm GitHub AST fallback failed for %s: %s",
@@ -830,7 +857,7 @@ class RegistrySyncMixin:
                             if fallback_tools:
                                 tools = fallback_tools
                                 gateway_caps["npm_fallback_github_ast"] = True
-                            else:
+                            elif not repo_missing:
                                 try:
                                     readme_tools = (
                                         self._extract_tools_from_github_readme(
@@ -900,7 +927,7 @@ class RegistrySyncMixin:
                     if gateway_conns or gateway_caps:
                         kwargs["pre_extracted_connections"] = gateway_conns
                         kwargs["pre_extracted_capabilities"] = gateway_caps
-                    if strategy == "github" and "documentation_extracted_tools" in gateway_caps:
+                    if "documentation_extracted_tools" in gateway_caps:
                         kwargs["pre_extracted_tools"] = tools
                         kwargs["pre_extracted_source"] = "github_readme"
                     elif strategy != "github" and tools:
@@ -1142,6 +1169,7 @@ class RegistrySyncMixin:
         # Docker Hub Discovery
         if docker and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub")):
             logger.info("Crawling docker/mcp-registry repository...")
+            self._check_budget("stage_discover_new", substage="docker_hub")
             try:
                 registry_servers = fetch_docker_mcp_registry_servers(limit=limit)
             except Exception as exc:
@@ -1153,7 +1181,10 @@ class RegistrySyncMixin:
                 srv_name = (entry.get("name") or "").strip()
                 if not srv_name:
                     continue
-                pkg_name = f"docker_mcp_{srv_name}"
+                safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", srv_name).strip("._")
+                if not safe_name:
+                    continue
+                pkg_name = f"docker_mcp_{safe_name}"
                 clean_name = f"{pkg_name}.json"
                 target_file = self.output_dir / clean_name
                 if target_file.is_file():

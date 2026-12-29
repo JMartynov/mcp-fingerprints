@@ -82,6 +82,22 @@ class TestParseDockerServerYaml(unittest.TestCase):
             parse_docker_server_yaml("- just\n- a\n- list\n", server_name="grafana")
         )
 
+    def test_null_sections_are_tolerated(self) -> None:
+        yaml_text = """
+name: grafana
+image: mcp/grafana
+source: null
+about: null
+meta: null
+config: null
+"""
+        parsed = parse_docker_server_yaml(yaml_text, server_name="grafana")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["name"], "grafana")
+        self.assertEqual(parsed["image"], "mcp/grafana")
+        self.assertIsNone(parsed["repository_url"])
+        self.assertEqual(parsed["required_env_vars"], [])
+
 
 class TestFetchDockerMcpRegistryServers(unittest.TestCase):
     """Tests for enumerating docker/mcp-registry servers via GitHub tree API."""
@@ -109,6 +125,17 @@ class TestFetchDockerMcpRegistryServers(unittest.TestCase):
 
         result = fetch_docker_mcp_registry_servers(limit=10, fetcher=failing_fetcher)
         self.assertEqual(result, [])
+
+    def test_non_positive_limit_returns_empty(self) -> None:
+        requested: list[str] = []
+        fetcher = _make_fetcher(requested)
+        self.assertEqual(
+            fetch_docker_mcp_registry_servers(limit=0, fetcher=fetcher), []
+        )
+        self.assertEqual(
+            fetch_docker_mcp_registry_servers(limit=-3, fetcher=fetcher), []
+        )
+        self.assertEqual(requested, [])
 
 
 if __name__ == "__main__":

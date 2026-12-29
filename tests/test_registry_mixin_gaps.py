@@ -133,6 +133,151 @@ class TestRegistryMixinGaps(unittest.TestCase):
             }
             self.assertIn("foo_tool", tool_names)
 
+    def test_npm_git_and_shorthand_urls_normalized_to_github(self) -> None:
+        cases = [
+            ("git@github.com:acme/mcp-foo.git", "https://github.com/acme/mcp-foo"),
+            ("github:acme/mcp-foo", "https://github.com/acme/mcp-foo"),
+        ]
+        for raw_url, expected_url in cases:
+            with tempfile.TemporaryDirectory() as tmpdir, self.subTest(
+                raw_url=raw_url
+            ):
+                out_dir = Path(tmpdir)
+                passport_path = out_dir / "npm_acme_mcp-foo.json"
+                spec = ServerPackageSpec(
+                    package_name="@acme/mcp-foo",
+                    purl="pkg:npm/%40acme%2Fmcp-foo",
+                    ecosystem="npm",
+                    sources_merged=("npm",),
+                    versions=(
+                        VersionFingerprint(
+                            version="1.0.0",
+                            toolset_canonical_hash=EMPTY_TOOLSET_HASH,
+                        ),
+                    ),
+                )
+                passport_path.write_text(
+                    json.dumps(spec.to_dict()), encoding="utf-8"
+                )
+                sync = PassportSynchronizer(output_dir=out_dir)
+                npm_metadata = {"repository": {"url": raw_url}}
+                extracted_tools = [
+                    {
+                        "name": "foo_tool",
+                        "description": "Foo",
+                        "inputSchema": {"type": "object"},
+                    }
+                ]
+
+                with ExitStack() as stack:
+                    stack.enter_context(
+                        patch.object(
+                            sync,
+                            "_extract_tools_from_npm_tarball",
+                            return_value=[],
+                            create=True,
+                        )
+                    )
+                    mock_github = stack.enter_context(
+                        patch.object(
+                            sync,
+                            "_extract_ast_tools_from_github",
+                            return_value=extracted_tools,
+                            create=True,
+                        )
+                    )
+                    stack.enter_context(
+                        patch.object(
+                            sync,
+                            "_detect_remote_gateway_from_npm_tarball",
+                            return_value=([], {}),
+                            create=True,
+                        )
+                    )
+                    stack.enter_context(
+                        patch(
+                            _SYNC_FETCH_JSON,
+                            return_value=(npm_metadata, None),
+                            create=True,
+                        )
+                    )
+                    sync.enrich_zero_tool_passports(limit=5)
+
+                mock_github.assert_called_once()
+                call = mock_github.call_args
+                passed_values = list(call.args) + list(call.kwargs.values())
+                self.assertIn(expected_url, passed_values)
+
+                updated = json.loads(passport_path.read_text(encoding="utf-8"))
+                self.assertEqual(updated["repository_url"], expected_url)
+
+    def test_npm_non_github_homepage_skips_github_extraction(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            passport_path = out_dir / "npm_acme_mcp-foo.json"
+            spec = ServerPackageSpec(
+                package_name="@acme/mcp-foo",
+                purl="pkg:npm/%40acme%2Fmcp-foo",
+                ecosystem="npm",
+                sources_merged=("npm",),
+                versions=(
+                    VersionFingerprint(
+                        version="1.0.0",
+                        toolset_canonical_hash=EMPTY_TOOLSET_HASH,
+                    ),
+                ),
+            )
+            passport_path.write_text(
+                json.dumps(spec.to_dict()), encoding="utf-8"
+            )
+            sync = PassportSynchronizer(output_dir=out_dir)
+            npm_metadata = {"homepage": "https://example.com/acme/mcp-foo"}
+
+            with ExitStack() as stack:
+                stack.enter_context(
+                    patch.object(
+                        sync,
+                        "_extract_tools_from_npm_tarball",
+                        return_value=[],
+                        create=True,
+                    )
+                )
+                mock_github = stack.enter_context(
+                    patch.object(
+                        sync,
+                        "_extract_ast_tools_from_github",
+                        return_value=[],
+                        create=True,
+                    )
+                )
+                mock_readme = stack.enter_context(
+                    patch.object(
+                        sync,
+                        "_extract_tools_from_github_readme",
+                        return_value=[],
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch.object(
+                        sync,
+                        "_detect_remote_gateway_from_npm_tarball",
+                        return_value=([], {}),
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch(
+                        _SYNC_FETCH_JSON,
+                        return_value=(npm_metadata, None),
+                        create=True,
+                    )
+                )
+                sync.enrich_zero_tool_passports(limit=5)
+
+            mock_github.assert_not_called()
+            mock_readme.assert_not_called()
+
     def test_substage_resume_skips_earlier_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir)
