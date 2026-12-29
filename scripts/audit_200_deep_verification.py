@@ -15,6 +15,9 @@ import json
 import os
 import random
 import re
+import ssl
+import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -146,44 +149,318 @@ def select_stratified_200(
     return selected[:limit]
 
 
-def _default_fetcher(passport: dict[str, Any], _passport_path: Path) -> str | None:
-    """Best-effort upstream source fetcher for default (non-injected) runs."""
-    repo = str(passport.get("repository_url") or "")
+def _get_ssl_context() -> ssl.SSLContext:
+    """Return an SSL context that works on macOS (certifi / project helper)."""
+    try:
+        from mcp_fingerprints.sync.http_client import _create_ssl_context
+
+        ctx = _create_ssl_context()
+        if ctx is not None:
+            return ctx
+    except Exception:
+        pass
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+def _build_github_headers(
+    token: str | None = None, raw: bool = False
+) -> dict[str, str]:
     headers = {"User-Agent": "VerityRedTeam-Audit/1.0"}
-    token = os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    headers["Accept"] = "*/*" if raw else "application/vnd.github+json"
+    tok = token if token is not None else os.environ.get("GH_TOKEN")
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    return headers
 
-    candidates: list[str] = []
-    match = re.search(r"github\.com[/:]([^/]+)/([^/#?]+)", repo)
-    if match:
-        owner = match.group(1)
-        repo_name = match.group(2).removesuffix(".git")
-        source_files = (
-            "src/index.ts",
-            "src/index.js",
-            "index.ts",
-            "index.js",
-            "src/server.py",
-            "src/main.py",
-            "server.py",
-            "main.py",
+
+def _http_get_text(
+    url: str,
+    headers: dict[str, str] | None = None,
+    timeout: float = 10.0,
+) -> str:
+    req = urllib.request.Request(
+        url, headers=headers or {"User-Agent": "VerityRedTeam-Audit/1.0"}
+    )
+    with urllib.request.urlopen(
+        req, context=_get_ssl_context(), timeout=timeout
+    ) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def _parse_github_slug(url: str) -> tuple[str, str] | None:
+    match = re.search(r"github\.com[/:]([^/]+)/([^/#?]+)", url or "")
+    if not match:
+        return None
+    owner = match.group(1)
+    repo = match.group(2).removesuffix(".git").strip()
+    if not owner or not repo:
+        return None
+    return owner, repo
+
+
+def _extract_github_from_npm(package_name: str) -> str | None:
+    url = f"https://registry.npmjs.org/{urllib.parse.quote(package_name, safe='@')}"
+    try:
+        data = json.loads(
+            _http_get_text(
+                url,
+                {"User-Agent": "VerityRedTeam-Audit/1.0", "Accept": "application/json"},
+            )
         )
-        for branch in ("main", "master"):
-            for filename in source_files:
-                candidates.append(
-                    f"https://raw.githubusercontent.com/{owner}/{repo_name}/{branch}/{filename}"
-                )
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    candidates: list[str] = []
+    repository = data.get("repository")
+    if isinstance(repository, str):
+        candidates.append(repository)
+    elif isinstance(repository, dict):
+        repo_url = repository.get("url")
+        if isinstance(repo_url, str):
+            candidates.append(repo_url)
+    if isinstance(data.get("homepage"), str):
+        candidates.append(data["homepage"])
+    bugs = data.get("bugs")
+    if isinstance(bugs, dict) and isinstance(bugs.get("url"), str):
+        candidates.append(bugs["url"])
+    for candidate in candidates:
+        if "github.com" in candidate:
+            return candidate
+    return None
 
-    for url in candidates:
+
+def _extract_github_from_pypi(package_name: str) -> str | None:
+    url = f"https://pypi.org/pypi/{urllib.parse.quote(package_name)}/json"
+    try:
+        data = json.loads(
+            _http_get_text(
+                url,
+                {"User-Agent": "VerityRedTeam-Audit/1.0", "Accept": "application/json"},
+            )
+        )
+    except Exception:
+        return None
+    info = data.get("info") if isinstance(data, dict) else None
+    if not isinstance(info, dict):
+        return None
+    candidates: list[str] = []
+    project_urls = info.get("project_urls")
+    if isinstance(project_urls, dict):
+        for key in (
+            "Source",
+            "Repository",
+            "Homepage",
+            "Code",
+            "GitHub",
+            "Source Code",
+        ):
+            value = project_urls.get(key)
+            if isinstance(value, str):
+                candidates.append(value)
+        for value in project_urls.values():
+            if isinstance(value, str):
+                candidates.append(value)
+    home_page = info.get("home_page")
+    if isinstance(home_page, str):
+        candidates.append(home_page)
+    for candidate in candidates:
+        if "github.com" in candidate:
+            return candidate
+    return None
+
+
+def _resolve_owner_repo(
+    passport: dict[str, Any],
+) -> tuple[str | None, str | None, str | None]:
+    repository_url = str(passport.get("repository_url") or "").strip()
+    if repository_url:
+        parsed = _parse_github_slug(repository_url)
+        if parsed:
+            return parsed[0], parsed[1], None
+
+    ecosystem = str(passport.get("ecosystem") or "").lower()
+    package_name = str(passport.get("package_name") or "").strip()
+    derived: str | None = None
+    if package_name and ecosystem == "npm":
+        derived = _extract_github_from_npm(package_name)
+    elif package_name and ecosystem in ("pypi", "python"):
+        derived = _extract_github_from_pypi(package_name)
+    if derived:
+        parsed = _parse_github_slug(derived)
+        if parsed:
+            return parsed[0], parsed[1], None
+
+    if not repository_url:
+        return None, None, "no repository_url"
+    return None, None, f"non-GitHub repository_url: {repository_url}"
+
+
+_SUPPORTED_SOURCE_EXTS = {
+    "ts",
+    "js",
+    "mjs",
+    "py",
+    "go",
+    "rs",
+    "java",
+    "kt",
+    "cs",
+    "php",
+    "rb",
+    "swift",
+}
+_EXCLUDED_DIR_NAMES = {
+    "node_modules",
+    "dist",
+    "build",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "vendor",
+    "target",
+}
+_FALLBACK_SOURCE_FILES = (
+    "src/index.ts",
+    "src/index.js",
+    "index.ts",
+    "index.js",
+    "src/server.py",
+    "src/main.py",
+    "server.py",
+    "main.py",
+    "main.go",
+    "src/main.rs",
+    "src/lib.rs",
+)
+
+
+def _is_candidate_source(path: str) -> bool:
+    lower = path.lower()
+    parts = lower.split("/")
+    if not parts:
+        return False
+    filename = parts[-1]
+    if not filename.endswith(tuple(f".{ext}" for ext in _SUPPORTED_SOURCE_EXTS)):
+        return False
+    if filename.endswith(".d.ts"):
+        return False
+    directories = parts[:-1]
+    if any(d in _EXCLUDED_DIR_NAMES for d in directories):
+        return False
+    if any(d in ("test", "tests") for d in directories):
+        return False
+    return not (
+        filename.startswith("test_")
+        or "_test." in filename
+        or ".test." in filename
+        or ".spec." in filename
+    )
+
+
+def _rank_candidate(path: str) -> tuple[int, int, str]:
+    lower = path.lower()
+    depth = lower.count("/")
+    filename = lower.rsplit("/", 1)[-1]
+    base = filename.rsplit(".", 1)[0]
+    score = 100
+    if base in ("index", "server", "main", "app"):
+        score -= 30
+    if any(segment in f"/{lower}" for segment in ("/tools/", "/tool/", "/handlers/")):
+        score -= 20
+    if lower.startswith("src/") or "/src/" in lower:
+        score -= 10
+    if "mcp" in lower:
+        score -= 5
+    return (score + depth, depth, path)
+
+
+def _fetch_github_sources(
+    owner: str, repo: str
+) -> tuple[list[tuple[str, str]], str | None]:
+    token = os.environ.get("GH_TOKEN")
+    tree_url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
+    candidates: list[str] = []
+    error_reason: str | None = None
+
+    try:
+        tree_text = _http_get_text(
+            tree_url, _build_github_headers(token=token), timeout=10.0
+        )
+        tree_data = json.loads(tree_text)
+        blobs = [
+            entry.get("path", "")
+            for entry in tree_data.get("tree", [])
+            if isinstance(entry, dict) and entry.get("type") == "blob"
+        ]
+        candidates = [p for p in blobs if p and _is_candidate_source(p)]
+    except urllib.error.HTTPError as exc:
+        error_reason = f"HTTP {exc.code} from GitHub"
+    except Exception as exc:
+        error_reason = f"GitHub tree API error: {exc}"
+
+    if error_reason is not None:
+        for branch in ("main", "master"):
+            for filename in _FALLBACK_SOURCE_FILES:
+                url = (
+                    f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{filename}"
+                )
+                try:
+                    code = _http_get_text(
+                        url,
+                        _build_github_headers(token=token, raw=True),
+                        timeout=10.0,
+                    )
+                except Exception:
+                    continue
+                if code:
+                    ext = filename.rsplit(".", 1)[-1].lower()
+                    if ext == "mjs":
+                        ext = "js"
+                    return [(code, ext)], None
+        return [], error_reason
+
+    if not candidates:
+        return [], "no matching source files"
+
+    candidates.sort(key=_rank_candidate)
+    top_candidates = candidates[:5]
+
+    sources: list[tuple[str, str]] = []
+    for path in top_candidates:
+        quoted = urllib.parse.quote(path, safe="/")
+        url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{quoted}"
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status == 200:
-                    return resp.read().decode("utf-8", errors="replace")
+            code = _http_get_text(
+                url, _build_github_headers(token=token, raw=True), timeout=10.0
+            )
         except Exception:
             continue
-    return None
+        if code:
+            ext = path.rsplit(".", 1)[-1].lower()
+            if ext == "mjs":
+                ext = "js"
+            sources.append((code, ext))
+
+    if not sources:
+        return [], "no source content retrieved from GitHub"
+    return sources, None
+
+
+def _default_fetcher(passport: dict[str, Any], _passport_path: Path) -> str | None:
+    """Best-effort upstream source fetcher for default (non-injected) runs."""
+    owner, repo, _error = _resolve_owner_repo(passport)
+    if not owner or not repo:
+        return None
+    sources, _fetch_error = _fetch_github_sources(owner, repo)
+    if not sources:
+        return None
+    return sources[0][0]
 
 
 def verify_passport_against_source(
@@ -212,36 +489,57 @@ def verify_passport_against_source(
             "details": details,
         }
 
-    fetch = fetcher if fetcher is not None else _default_fetcher
-    try:
-        source = fetch(passport, passport_path)
-    except Exception as exc:
-        return _unreachable(f"fetcher error: {exc}")
-
-    if not source:
-        return _unreachable("no source retrieved from upstream")
+    single_source = fetcher is not None
+    if fetcher is not None:
+        try:
+            source = fetcher(passport, passport_path)
+        except Exception as exc:
+            return _unreachable(f"fetcher error: {exc}")
+        if not source:
+            return _unreachable("no source retrieved from upstream")
+        sources: list[tuple[str, str | None]] = [(source, None)]
+    else:
+        owner, repo, resolve_error = _resolve_owner_repo(passport)
+        if not owner or not repo:
+            return _unreachable(resolve_error or "no repository_url")
+        fetched_sources, fetch_error = _fetch_github_sources(owner, repo)
+        if not fetched_sources:
+            return _unreachable(fetch_error or "no source retrieved from upstream")
+        sources = [(code, ext) for code, ext in fetched_sources]
 
     from mcp_fingerprints.ast_parser.dispatcher import parse_mcp_source_code
 
-    try:
-        raw_tools = parse_mcp_source_code(source)
-    except Exception as exc:
-        return _unreachable(f"source parse error: {exc}")
-
     extracted: list[dict[str, Any]] = []
-    for tool in raw_tools or []:
-        if not isinstance(tool, dict):
+    seen_names: set[str] = set()
+    for code, ext in sources:
+        try:
+            if ext:
+                raw_tools = parse_mcp_source_code(code, language=ext)
+            else:
+                raw_tools = parse_mcp_source_code(code)
+        except Exception as exc:
+            if single_source:
+                return _unreachable(f"source parse error: {exc}")
             continue
-        params = tool.get("parameters")
-        if not isinstance(params, dict):
-            params = tool.get("inputSchema") or tool.get("input_schema") or {}
-        extracted.append(
-            {
-                "name": tool.get("name", "") or "",
-                "description": tool.get("description", "") or "",
-                "parameters": params if isinstance(params, dict) else {},
-            }
-        )
+
+        for tool in raw_tools or []:
+            if not isinstance(tool, dict):
+                continue
+            name = tool.get("name", "") or ""
+            if name and name in seen_names:
+                continue
+            params = tool.get("parameters")
+            if not isinstance(params, dict):
+                params = tool.get("inputSchema") or tool.get("input_schema") or {}
+            if name:
+                seen_names.add(name)
+            extracted.append(
+                {
+                    "name": name,
+                    "description": tool.get("description", "") or "",
+                    "parameters": params if isinstance(params, dict) else {},
+                }
+            )
     extracted_tool_count = len(extracted)
 
     if extracted_tool_count == 0 and stored_tool_count > 0:
