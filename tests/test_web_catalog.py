@@ -474,3 +474,72 @@ def test_compile_web_catalog_size_budget(tmp_path):
     if repo_catalog.exists():
         assert repo_catalog.stat().st_size < 100 * 1024 * 1024
 
+
+def test_compile_web_catalog_strips_empty_optional_values(tmp_path):
+    """compile_web_catalog strips empty/falsy optional fields while keeping structural ones."""
+    passports_dir = tmp_path / "passports"
+    passports_dir.mkdir(parents=True)
+    web_dir = tmp_path / "web"
+
+    passport = {
+        "package_name": "sparse-mcp",
+        "ecosystem": "npm",
+        "description": "",
+        "repository_url": None,
+        "homepage_url": "",
+        "license": "",
+        "versions": [
+            {
+                "version": "2.0.0",
+                "release_date": "",
+                "required_env_vars": [],
+                "capabilities": {"runtime_verified": False},
+                "tool_signatures": [
+                    {
+                        "name": "ping",
+                        "description": "",
+                        "canonical_hash": "",
+                        "annotations": {},
+                        "parameters": [],
+                    }
+                ],
+            },
+            {
+                "version": "1.0.0",
+                "release_date": "",
+                "tool_signatures": [],
+            },
+        ],
+    }
+    (passports_dir / "sparse.json").write_text(json.dumps(passport), encoding="utf-8")
+
+    catalog_file = compile_web_catalog(passports_dir, web_dir)
+    data = json.loads(catalog_file.read_text(encoding="utf-8"))
+    assert len(data) == 1
+    entry = data[0]
+
+    # Empty/falsy optional fields are omitted
+    for omitted_key in (
+        "description",
+        "repository_url",
+        "homepage_url",
+        "license",
+        "release_date",
+        "prompts",
+        "resources",
+        "required_env_vars",
+        "is_verified",
+        "toolset_canonical_hash",
+    ):
+        assert omitted_key not in entry
+
+    assert entry["name"] == "sparse-mcp"
+    assert entry["tools"] == [{"name": "ping"}]
+    # Zero-tool historical version retains explicit empty tools list
+    assert entry["versions"][1]["version"] == "1.0.0"
+    assert entry["versions"][1]["tools"] == []
+
+    repo_catalog = Path("web/catalog.json")
+    if repo_catalog.exists():
+        assert repo_catalog.stat().st_size < 52_428_800
+

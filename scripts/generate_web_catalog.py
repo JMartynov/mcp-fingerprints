@@ -200,6 +200,33 @@ def build_catalog_entry(passport: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _strip_empty(value: Any, *, preserve_empty_tools: bool = False) -> Any:
+    """Recursively strip empty/falsy optional values (None, '', [], {}, False)."""
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for k, v in value.items():
+            v_clean = _strip_empty(v, preserve_empty_tools=(k == "versions"))
+            if k == "tools" and preserve_empty_tools and v_clean == []:
+                cleaned[k] = v_clean
+                continue
+            if (
+                v_clean is None
+                or v_clean is False
+                or v_clean == ""
+                or v_clean == []
+                or v_clean == {}
+            ):
+                continue
+            cleaned[k] = v_clean
+        return cleaned
+    if isinstance(value, list):
+        return [
+            _strip_empty(item, preserve_empty_tools=preserve_empty_tools)
+            for item in value
+        ]
+    return value
+
+
 def compile_web_catalog(
     passports_dir: Path | str = "data/fingerprints",
     output_dir: Path | str = "web",
@@ -225,6 +252,7 @@ def compile_web_catalog(
             continue
 
     catalog.sort(key=lambda x: (x["tool_count"] == 0, -x["tool_count"], x["name"]))
+    catalog = [_strip_empty(entry) for entry in catalog]
 
     target_json = out_dir / "catalog.json"
     target_json.write_text(json.dumps(catalog, separators=(",", ":")), encoding="utf-8")
