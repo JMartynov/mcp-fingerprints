@@ -1,6 +1,6 @@
 # TASK_BOARD.md — `mcp-fingerprints`
 
-> **Package Version:** `1.6.11` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
+> **Package Version:** `1.6.13` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
 > **Passport Corpus:** `6,554` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`; `6,784` total entries validated by `validate_passports.py`)  
 > **Last Reconciled:** 2026-12-29  
 > **Detailed Specs:** [`docs/tasks/roadmap_board_specifications.md`](docs/tasks/roadmap_board_specifications.md)
@@ -45,6 +45,7 @@
 | **113** | 200-MCP Deep Source-Truth Verification Audit | [`docs/reports/audit_200_deep_verification_2026_12.md`](docs/reports/audit_200_deep_verification_2026_12.md), `scripts/audit_200_deep_verification.py`, `tests/test_audit_200_deep_verification.py` (`44 PASS`, `51 DRIFT`, `20 NO_TOOLS_UPSTREAM`, `85 UNREACHABLE`) |
 | **114** | `docker/mcp-registry` Crawler & Audit Enrichment | `src/mcp_fingerprints/crawler/docker_mcp_registry.py`, `npm` → GitHub AST fallback, `start_substage` ordering fixes in `registry_mixin.py`, `http_client` `certifi` SSL fallback, and 22 `docker_mcp_*` passports enriched reducing 200-MCP `UNREACHABLE` from `85` to `64` |
 | **115** | Deep Code Review Hardening & Thread-Safety / Security / Metadata Parity Fixes (v1.6.11) | `tests/test_crawler_fixes_1611.py`, `tests/test_registry_mixin_fixes_1611.py`, `tests/test_audit_200_fixes_1611.py` (`787 passed`) |
+| **117** | Minor `registry_mixin.py` Hardening & Version Preservation Fixes (v1.6.13) | `src/mcp_fingerprints/sync/registry_mixin.py`: `official_registry_data` + `existing_spec` version preservation, Maven/NuGet `safe_pkg.strip("._")` traversal guard, and `npm_data` `bugs` non-dict guard |
 | **21** | Clean Architecture: Ecosystem Boundary Documentation & Governance | All 5 roadmap ACs checked; `tests/test_community_health.py` (`6 passed`) |
 | **Lint Gate (`ruff check src tests scripts`)** | Done | **0 errors** (`src`/`tests` `hub_resolver.py` `SIM102` fixed, `scripts/` `51 → 0`; enforced in CI `.github/workflows/e2e.yml`) |
 
@@ -52,7 +53,7 @@
 
 | Item | Status | Notes |
 | :--- | :--- | :--- |
-| **`CHANGELOG.md`** | Current | Updated through `v1.6.11` |
+| **`CHANGELOG.md`** | Current | Updated through `v1.6.13` |
 
 ### Archived / Superseded / Descoped (Pure-Structural Scope Boundary)
 

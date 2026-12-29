@@ -2,6 +2,14 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+## [1.6.13] - 2026-12-29
+
+### Fixed
+- **`registry_mixin.py` Hardening & Version Preservation**:
+  - Preserved existing version metadata when merging `official_registry_data` with `existing_spec`.
+  - Added Maven/NuGet `safe_pkg.strip("._")` path traversal guard.
+  - Added `npm_data` `bugs` non-dict guard to prevent attribute errors on malformed registry payloads.
+
 # Release Notes - v1.6.11
 
 > **Release Version**: `v1.6.11`  
