@@ -28,6 +28,7 @@ The **MCP Fingerprint & Passport Knowledge Base** solves these challenges by com
 - Deterministic cryptographic hashing (`canonical_hash`, `toolset_canonical_hash`).
 - Deep tool contract, prompt, resource, and parameter schema extraction.
 - Supply chain verification, package metadata indexing, and historical schema drift tracking.
+- Upstream registry ingestion: Official MCP Registry `v0.1` paginated API (`crawler/mcp_registry.py`) with cursor checkpointing and `docker_mcp_*` / OCI / GitHub metadata extraction, plus `docker/mcp-registry` (`crawler/docker_mcp_registry.py`) `servers/*/server.yaml` enrichment of `docker_mcp_*` passports.
 
 By maintaining strict domain isolation, `mcp-fingerprints` provides a fast, pure, and memory-safe structural knowledge base.
 
@@ -411,7 +412,8 @@ This mathematical structure guarantees that:
 ## 8. Invariant Verification & Ecosystem Audit
 
 The formal invariants of this specification are validated across the automated test suite and documented in the technical reports:
-* [**Cumulative Master Report: Workflow Invariants, Architecture & Code Audit**](reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md): 400 test cases verifying canonical hash determinism, pure structural domain isolation, cache coherency, and protocol containment.
+* [**Cumulative Master Report: Workflow Invariants, Architecture & Code Audit**](reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md): 760+ test cases verifying canonical hash determinism, pure structural domain isolation, cache coherency, and protocol containment.
+* [**200-MCP Deep Verification Audit (2026-12)**](reports/audit_200_deep_verification_2026_12.md): Source-truth verification harness (`scripts/audit_200_deep_verification.py`) comparing catalog passports against upstream GitHub/npm/PyPI ASTs.
 * [**Cumulative Master Report: Ecosystem Benchmark & Strategic Gap Analysis**](reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md): Comparative benchmark against 14+ industry ecosystems and 4 architectural blueprints.
 * [**Documentation Hub & Technical Reports Index**](README.md): Comprehensive navigation hub for all specifications, task reports, and empirical research audits.
 * [**Automated Invariant Verification Suites**](../tests/): Live test fixtures enforcing the 5 core invariant pillars (`tests/test_live_*.py`).
@@ -421,7 +423,7 @@ The formal invariants of this specification are validated across the automated t
 The codebase provides several CLI commands for managing and testing passports:
 
 * **`init`**: Run interactive setup wizard to bootstrap configuration.
-* **`sync`**: Synchronize MCP server passports from registries.
+* **`sync`**: Synchronize MCP server passports from registries (including the Official MCP Registry `v0.1` API and `docker/mcp-registry`).
 * **`match`**: Match observed runtime tools against the fingerprint knowledge base.
 * **`probe`**: Probe a live MCP server over stdio, extract signatures, and match against passport knowledge base.
 * **`validate`**: Validate passport directory invariants.

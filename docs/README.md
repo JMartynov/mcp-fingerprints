@@ -37,7 +37,7 @@ docs/
 
 ### 2. Cumulative Master Reports
 *   [**`WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md`**](reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md) — **Workflow Invariants, System Architecture & Code Audit**  
-    Consolidates architectural reviews across Tasks 1–5; 43-module map; comprehensive verification matrix of 5 invariant pillars across 400 passed tests; unified technical findings ledger (remediation of MED-01 drift detector empty-hash constant and MED-02 floating-point metric bounding).
+    Consolidates architectural reviews across Tasks 1–5; 43-module map; comprehensive verification matrix of 5 invariant pillars across 760+ passed tests; unified technical findings ledger (remediation of MED-01 drift detector empty-hash constant and MED-02 floating-point metric bounding).
 *   [**`ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md`**](reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md) — **MCP Ecosystem Benchmark & Registry Gap Analysis**  
     Comparative analysis against parallel MCP registries, catalogs, discovery engines, and schema indexers (Smithery, PulseMCP, Official MCP Registry, Glama, Docker MCP Catalog) focusing on structural classification, polyglot AST extraction, canonical toolset hashing, and client configuration exporting.
 
@@ -45,7 +45,7 @@ docs/
 
 ## 🛡️ Automated Invariant Verification Suite (Tasks 1–5)
 
-The test suite enforces mathematical determinism, protocol compliance, and security isolation across **400 passing tests** organized into 5 invariant pillars:
+The test suite enforces mathematical determinism, protocol compliance, and security isolation across **760+ passing tests** organized into 5 invariant pillars:
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ python3 -m pytest tests/test_live_cli_sandbox_invariants.py \
                  tests/test_live_config_scanner_tamper_drift.py \
                  tests/test_live_ast_openapi_zero_tool_parsers.py -v
 
-# Run the entire test suite (400+ unit and integration tests)
+# Run the entire test suite (760+ unit and integration tests)
 python3 -m pytest tests/ -v
 ```
 
@@ -87,6 +87,12 @@ python3 -m pytest tests/ -v
 | Task | Report Link | Domain Area | Strategic Focus |
 |:---|:---|:---|:---|
 | **Task 7** | [**`task7_registries_hosting_cli_report.md`**](reports/task7_registries_hosting_cli_report.md) | Registries, Hosting & CLI Ergonomics | Evaluates commercial catalogs (Smithery.ai, Docker MCP, PulseMCP), catalog ingestion formats, schema synthesis, and structural client configuration exporting. |
+
+### Upstream Registry Ingestion & Deep Verification
+
+*   **Official MCP Registry v0.1 Crawler** (`src/mcp_fingerprints/crawler/mcp_registry.py`): Paginated `v0.1` API discovery with cursor checkpointing and `docker_mcp_*` / OCI / GitHub metadata extraction.
+*   **`docker/mcp-registry` Crawler** (`src/mcp_fingerprints/crawler/docker_mcp_registry.py`): Ingests `servers/*/server.yaml` from `github.com/docker/mcp-registry` to enrich `docker_mcp_*` passports with upstream repository URLs and tool contracts.
+*   **200-MCP Deep Verification Audit** (`scripts/audit_200_deep_verification.py`, [**`audit_200_deep_verification_2026_12.md`**](reports/audit_200_deep_verification_2026_12.md)): Source-truth verification harness comparing catalog passports against upstream GitHub/npm/PyPI ASTs.
 
 ---
 
