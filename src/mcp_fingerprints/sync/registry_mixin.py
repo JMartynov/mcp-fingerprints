@@ -18,6 +18,9 @@ from packaging.version import parse as parse_version
 
 from mcp_fingerprints.canonicalizer import build_version_fingerprint
 from mcp_fingerprints.crawler import FingerprintGenerator
+from mcp_fingerprints.crawler.docker_mcp_registry import (
+    fetch_docker_mcp_registry_servers,
+)
 from mcp_fingerprints.crawler.maven_central import EnterpriseIndexer
 from mcp_fingerprints.crawler.pkg_go_dev import search_pkg_go_dev
 from mcp_fingerprints.doc_parser import parse_markdown_tool_docs
@@ -31,6 +34,77 @@ from .http_client import ArchiveNotFoundError, _create_ssl_context, fetch_json, 
 def _sync_attr(name: str, fallback: Any) -> Any:
     mod = sys.modules.get("mcp_fingerprints.synchronizer")
     return getattr(mod, name, fallback) if mod is not None else fallback
+
+
+def fetch_awesome_mcp_servers() -> list[dict[str, str]]:
+    """Fetch and parse awesome-mcp-servers README into candidate repo entries."""
+    awesome_url = (
+        "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md"
+    )
+    req_awesome = urllib.request.Request(
+        awesome_url,
+        headers={"User-Agent": "VerityRedTeam-Sync/1.0"},
+    )
+    with urllib.request.urlopen(
+        req_awesome, context=_create_ssl_context(), timeout=8
+    ) as resp:
+        text = resp.read().decode("utf-8")
+
+    entries: list[dict[str, str]] = []
+    seen_repos: set[tuple[str, str]] = set()
+    for line in text.splitlines():
+        m = re.match(
+            r"^-\s+\[([^\]]+)\]\((https?://github\.com/([a-zA-Z0-9_\-\.]+)/([a-zA-Z0-9_\-\.]+)[^\)]*)\)(?:\s+-\s+(.*))?",
+            line,
+        )
+        if m:
+            display_name = m.group(1).strip()
+            owner = m.group(3).strip()
+            repo = m.group(4).strip()
+            desc_text = m.group(5).strip() if m.group(5) else ""
+            if owner in (
+                "punkpeye",
+                "modelcontextprotocol",
+                "glama-ai",
+                "sindresorhus",
+            ) or repo.startswith("awesome"):
+                continue
+            if (owner, repo) in seen_repos:
+                continue
+            seen_repos.add((owner, repo))
+            entries.append(
+                {
+                    "display_name": display_name,
+                    "owner": owner,
+                    "repo": repo,
+                    "desc": desc_text,
+                    "url": f"https://github.com/{owner}/{repo}",
+                }
+            )
+    return entries
+
+
+def search_crates_io_mcp() -> list[dict[str, Any]]:
+    """Return Rust MCP crates from Crates.io, tolerating unavailable crawler/network."""
+    try:
+        from mcp_fingerprints.crawler.crates_io import get_mcp_crates
+    except ImportError:
+        logger.warning("Crates.io crawler not available.")
+        return []
+    try:
+        return get_mcp_crates()
+    except Exception as exc:
+        logger.debug("Failed querying Crates.io: %s", exc)
+        return []
+
+
+def discover_go_mcp_servers(query: str) -> list[dict[str, Any]]:
+    """Search pkg.go.dev for Go MCP server modules."""
+    try:
+        return search_pkg_go_dev(query)
+    except Exception as exc:
+        logger.debug("Failed searching pkg.go.dev: %s", exc)
+        return []
 
 
 class RegistrySyncMixin:
@@ -706,6 +780,74 @@ class RegistrySyncMixin:
                         tools = []
                     if not tools and not gateway_caps.get("is_unpublished"):
                         gateway_conns, gateway_caps = self._detect_remote_gateway_from_npm_tarball(spec.package_name)
+                    if (
+                        not tools
+                        and not gateway_conns
+                        and not gateway_caps.get("is_unpublished")
+                    ):
+                        repo_to_check = check_repo
+                        if not repo_to_check:
+                            try:
+                                npm_meta, _ = _sync_attr("fetch_json", fetch_json)(
+                                    f"https://registry.npmjs.org/{spec.package_name}"
+                                )
+                            except Exception:
+                                npm_meta = None
+                            if isinstance(npm_meta, dict):
+                                repo_field = npm_meta.get("repository")
+                                repo_raw = None
+                                if isinstance(repo_field, dict):
+                                    repo_raw = repo_field.get("url")
+                                elif isinstance(repo_field, str):
+                                    repo_raw = repo_field
+                                if not repo_raw:
+                                    repo_raw = npm_meta.get("homepage")
+                                if isinstance(repo_raw, str) and repo_raw.strip():
+                                    clean_repo = re.sub(r"^git\+", "", repo_raw.strip())
+                                    clean_repo = re.sub(r"\.git$", "", clean_repo)
+                                    clean_repo = re.sub(
+                                        r"^git://", "https://", clean_repo
+                                    )
+                                    clean_repo = re.sub(
+                                        r"^ssh://git@", "https://", clean_repo
+                                    )
+                                    repo_to_check = clean_repo
+                        if repo_to_check:
+                            try:
+                                fallback_tools = (
+                                    self._extract_ast_tools_from_github(
+                                        spec.package_name, repo_to_check
+                                    )
+                                    or []
+                                )
+                            except Exception as exc:
+                                logger.debug(
+                                    "npm GitHub AST fallback failed for %s: %s",
+                                    spec.package_name,
+                                    exc,
+                                )
+                                fallback_tools = []
+                            if fallback_tools:
+                                tools = fallback_tools
+                                gateway_caps["npm_fallback_github_ast"] = True
+                            else:
+                                try:
+                                    readme_tools = (
+                                        self._extract_tools_from_github_readme(
+                                            spec.package_name, repo_to_check
+                                        )
+                                        or []
+                                    )
+                                except Exception as exc:
+                                    logger.debug(
+                                        "npm GitHub README fallback failed for %s: %s",
+                                        spec.package_name,
+                                        exc,
+                                    )
+                                    readme_tools = []
+                                if readme_tools:
+                                    tools = readme_tools
+                                    gateway_caps["documentation_extracted_tools"] = True
                     with state_lock:
                         npm_probed_packages.add(spec.package_name)
                         self.state["npm_probed_packages"] = list(npm_probed_packages)
@@ -999,6 +1141,63 @@ class RegistrySyncMixin:
 
         # Docker Hub Discovery
         if docker and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub")):
+            logger.info("Crawling docker/mcp-registry repository...")
+            try:
+                registry_servers = fetch_docker_mcp_registry_servers(limit=limit)
+            except Exception as exc:
+                logger.debug("Failed crawling docker/mcp-registry: %s", exc)
+                registry_servers = []
+            for entry in registry_servers:
+                if not isinstance(entry, dict):
+                    continue
+                srv_name = (entry.get("name") or "").strip()
+                if not srv_name:
+                    continue
+                pkg_name = f"docker_mcp_{srv_name}"
+                clean_name = f"{pkg_name}.json"
+                target_file = self.output_dir / clean_name
+                if target_file.is_file():
+                    continue
+                repo_url = entry.get("repository_url")
+                description = entry.get("description") or ""
+                image = entry.get("image") or f"mcp/{srv_name}"
+                tools: list[dict[str, Any]] = []
+                if repo_url:
+                    try:
+                        tools = (
+                            self._extract_ast_tools_from_github(pkg_name, repo_url)
+                            or []
+                        )
+                    except Exception as exc:
+                        logger.debug(
+                            "Failed AST tool extraction for docker MCP %s: %s",
+                            pkg_name,
+                            exc,
+                        )
+                        tools = []
+                if not tools:
+                    tools = [
+                        {
+                            "name": "unknown",
+                            "description": description
+                            or f"Docker MCP server {srv_name}",
+                            "inputSchema": {"type": "object", "properties": {}},
+                        }
+                    ]
+                spec = FingerprintGenerator.generate_server_spec(
+                    package_name=pkg_name,
+                    ecosystem="docker",
+                    purl=f"pkg:docker/{image}",
+                    version="latest",
+                    tools=tools,
+                    repository_url=repo_url,
+                    description=description,
+                )
+                FingerprintGenerator.save_spec_to_file(spec, target_file)
+                discovered_count += 1
+                logger.info(
+                    "Discovered NEW passport from docker/mcp-registry: %s", pkg_name
+                )
             logger.info("Crawling Docker Hub for MCP containers...")
             docker_search_url = "https://hub.docker.com/v2/search/repositories?query=mcp&page_size=20"
             self._check_budget("stage_discover_new", substage="docker_hub")
@@ -1124,9 +1323,7 @@ class RegistrySyncMixin:
             "npm",
             "official_registry",
             "docker_hub",
-            "polyglot",
             "enterprise",
-            "awesome_mcp",
         ):
             self._check_budget("stage_discover_new", substage="enterprise")
             logger.info("Discovering Enterprise JVM and .NET packages...")
@@ -1198,55 +1395,11 @@ class RegistrySyncMixin:
                         )
 
         # 5. Query community curated awesome-mcp-servers stream with multi-manifest extraction
-        if not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "polyglot", "awesome_mcp"):
+        if not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "enterprise", "awesome_mcp"):
             logger.info("Crawling awesome-mcp-servers GitHub repository manifests concurrently...")
             self._check_budget("stage_discover_new", substage="awesome_mcp")
-            awesome_url = (
-                "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md"
-            )
-            req_awesome = urllib.request.Request(
-                awesome_url,
-                headers={"User-Agent": "VerityRedTeam-Sync/1.0"},
-            )
             try:
-                with urllib.request.urlopen(
-                    req_awesome, context=_create_ssl_context(), timeout=8
-                ) as resp:
-                    text = resp.read().decode("utf-8")
-
-                # Parse all structured markdown entries (- [Name](URL) - Description)
-                entries = []
-                seen_repos = set()
-                for line in text.splitlines():
-                    m = re.match(
-                        r"^-\s+\[([^\]]+)\]\((https?://github\.com/([a-zA-Z0-9_\-\.]+)/([a-zA-Z0-9_\-\.]+)[^\)]*)\)(?:\s+-\s+(.*))?",
-                        line,
-                    )
-                    if m:
-                        display_name = m.group(1).strip()
-                        owner = m.group(3).strip()
-                        repo = m.group(4).strip()
-                        desc_text = m.group(5).strip() if m.group(5) else ""
-                        if owner in (
-                            "punkpeye",
-                            "modelcontextprotocol",
-                            "glama-ai",
-                            "sindresorhus",
-                        ) or repo.startswith("awesome"):
-                            continue
-                        if (owner, repo) in seen_repos:
-                            continue
-                        seen_repos.add((owner, repo))
-                        entries.append(
-                            {
-                                "display_name": display_name,
-                                "owner": owner,
-                                "repo": repo,
-                                "desc": desc_text,
-                                "url": f"https://github.com/{owner}/{repo}",
-                            }
-                        )
-
+                entries = fetch_awesome_mcp_servers()
                 logger.info("Parsed %d candidate repositories from awesome-mcp README", len(entries))
 
                 import concurrent.futures
@@ -1384,10 +1537,10 @@ class RegistrySyncMixin:
         self._save_state()
 
         # Go modules discovery
-        if polyglot and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "polyglot", "go_modules")):
+        if polyglot and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "enterprise", "awesome_mcp", "go_modules")):
             logger.info("Crawling Go Modules for cloud-native MCP servers...")
             self._check_budget("stage_discover_new", substage="go_modules")
-            go_repos = search_pkg_go_dev("mcp-go mcp-golang cloud-native")
+            go_repos = discover_go_mcp_servers("mcp-go mcp-golang cloud-native")
             for repo_info in go_repos:
                 full_name = repo_info["full_name"]
                 owner, repo_name = full_name.split("/")
@@ -1418,7 +1571,7 @@ class RegistrySyncMixin:
                 logger.info("Discovered NEW passport from Go Modules: %s", pkg_name)
 
         # Polyglot and Regional/Multilingual GitHub Discovery
-        if polyglot and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "polyglot")):
+        if polyglot and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "enterprise", "awesome_mcp", "go_modules", "polyglot")):
             logger.info("Crawling GitHub for Polyglot and Regional MCP servers...")
             self._check_budget("stage_discover_new", substage="polyglot")
             
@@ -1496,11 +1649,11 @@ class RegistrySyncMixin:
 
 
         # 4. Query Crates.io for Rust MCP packages
-        if not start_substage or start_substage in ("smithery", "pypi", "npm", "crates"):
+        if not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "enterprise", "awesome_mcp", "go_modules", "polyglot", "crates"):
             logger.info("Crawling Crates.io Registry for Rust MCP packages...")
+            self._check_budget("stage_discover_new", substage="crates")
             try:
-                from mcp_fingerprints.crawler.crates_io import get_mcp_crates
-                rust_crates = get_mcp_crates()
+                rust_crates = search_crates_io_mcp()
                 for crate in rust_crates:
                     pkg_name = crate.get("name")
                     if not pkg_name:
