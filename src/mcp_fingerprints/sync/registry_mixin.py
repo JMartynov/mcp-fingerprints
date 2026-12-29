@@ -238,11 +238,15 @@ class RegistrySyncMixin:
             if not repo_raw:
                 repo_raw = npm_data.get("homepage") or npm_data.get("bugs", {}).get("url")
             if repo_raw:
-                clean_repo = re.sub(r"^git\+", "", repo_raw)
-                clean_repo = re.sub(r"\.git$", "", clean_repo)
-                clean_repo = re.sub(r"^git://", "https://", clean_repo)
-                clean_repo = re.sub(r"^ssh://git@", "https://", clean_repo)
-                repo_url = clean_repo
+                normalized_repo = _normalize_github_repo_url(repo_raw)
+                if normalized_repo:
+                    repo_url = normalized_repo
+                else:
+                    clean_repo = re.sub(r"^git\+", "", repo_raw)
+                    clean_repo = re.sub(r"\.git$", "", clean_repo)
+                    clean_repo = re.sub(r"^git://", "https://", clean_repo)
+                    clean_repo = re.sub(r"^ssh://git@", "https://", clean_repo)
+                    repo_url = clean_repo
             keywords.extend(npm_data.get("keywords", []))
 
             # Build versions from npm
@@ -780,8 +784,15 @@ class RegistrySyncMixin:
                 elif spec.ecosystem in ("pypi", "python") or "pypi" in spec.sources_merged:
                     if spec.package_name not in pypi_probed_packages:
                         pypi_candidates.append((j_file, spec, check_repo, "pypi"))
-                elif check_repo and "github.com" in check_repo and check_repo not in ast_probed_repos:
-                    github_candidates.append((j_file, spec, check_repo, "github"))
+                elif check_repo:
+                    normalized_check_repo = _normalize_github_repo_url(check_repo)
+                    if (
+                        normalized_check_repo
+                        and normalized_check_repo not in ast_probed_repos
+                    ):
+                        github_candidates.append(
+                            (j_file, spec, normalized_check_repo, "github")
+                        )
             except Exception as exc:
                 logger.debug("Error loading potential AST candidate %s: %s", j_file.name, exc)
 
@@ -997,7 +1008,10 @@ class RegistrySyncMixin:
 
         probed_count = 0
         try:
-            batch_size = max(max_workers, 1)
+            batch_size = min(
+                max(max_workers, 1),
+                max(limit - enriched_count, 1),
+            )
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 offset = 0
                 while offset < len(candidates_to_probe) and enriched_count < limit:
@@ -1182,25 +1196,73 @@ class RegistrySyncMixin:
                     if not srv_name:
                         continue
                     clean_name = srv_name.replace("/", "_") + ".json"
-                    if (self.output_dir / clean_name).is_file():
-                        continue
+                    target_file = self.output_dir / clean_name
+                    existing_spec: ServerPackageSpec | None = None
+                    existing_raw: dict[str, Any] = {}
+                    if target_file.is_file():
+                        if parsed.get("is_latest") is not True:
+                            continue
+                        try:
+                            existing_raw = json.loads(
+                                target_file.read_text(encoding="utf-8")
+                            )
+                            existing_spec = ServerPackageSpec.from_dict(existing_raw)
+                        except Exception as exc:
+                            logger.debug(
+                                "Failed to load existing passport %s: %s",
+                                clean_name,
+                                exc,
+                            )
+                            existing_spec = None
+                            existing_raw = {}
 
                     merged = self.merge_and_enrich_passport(
                         package_name=srv_name,
                         ecosystem=parsed.get("ecosystem", "generic"),
                         official_registry_data=entry,
+                        existing_spec=existing_spec,
                     )
-                    if merged:
-                        target_file = self.output_dir / clean_name
-                        FingerprintGenerator.save_spec_to_file(merged, target_file)
-                        discovered_count += 1
-                        logger.info(
-                            "Discovered and created NEW passport from Official Registry: %s", srv_name
-                        )
+                    if not merged:
+                        continue
 
-                cursor = (reg_data.get("metadata") or {}).get("nextCursor")
-                if not cursor or not srv_list:
+                    if parsed.get("is_latest") is True and merged.versions:
+                        merged_dict = merged.to_dict()
+                        versions_dicts = merged_dict["versions"]
+                        latest_caps = dict(versions_dicts[-1].get("capabilities") or {})
+                        latest_caps["is_latest"] = True
+                        versions_dicts[-1]["capabilities"] = latest_caps
+                        merged = ServerPackageSpec.from_dict(merged_dict)
+
+                    if target_file.is_file():
+                        existing_is_latest = bool(
+                            existing_raw.get("is_latest", False)
+                        ) or any(
+                            v.capabilities.get("is_latest")
+                            for v in (existing_spec.versions if existing_spec else ())
+                        )
+                        existing_tool_sigs = {
+                            t.name: t.canonical_hash
+                            for v in (existing_spec.versions if existing_spec else ())
+                            for t in v.tool_signatures
+                        }
+                        merged_tool_sigs = {
+                            t.name: t.canonical_hash
+                            for v in merged.versions
+                            for t in v.tool_signatures
+                        }
+                        if existing_is_latest and merged_tool_sigs == existing_tool_sigs:
+                            continue
+
+                    FingerprintGenerator.save_spec_to_file(merged, target_file)
+                    discovered_count += 1
+                    logger.info(
+                        "Discovered and created NEW passport from Official Registry: %s", srv_name
+                    )
+
+                next_cursor = (reg_data.get("metadata") or {}).get("nextCursor")
+                if not next_cursor or next_cursor == cursor or not srv_list:
                     break
+                cursor = next_cursor
 
         # Docker Hub Discovery
         if docker and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub")):
@@ -1511,6 +1573,8 @@ class RegistrySyncMixin:
             for pkg in indexer.discover_maven():
                 pkg_name = pkg["name"]
                 safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                if not safe_pkg:
+                    continue
                 clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
                 if not (self.output_dir / clean_name).exists():
                     try:
@@ -1544,6 +1608,8 @@ class RegistrySyncMixin:
             for pkg in indexer.discover_nuget():
                 pkg_name = pkg["name"]
                 safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                if not safe_pkg:
+                    continue
                 clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
                 if not (self.output_dir / clean_name).exists():
                     try:
@@ -1714,8 +1780,6 @@ class RegistrySyncMixin:
             except Exception as exc:
                 logger.debug("Failed crawling awesome-mcp-servers: %s", exc)
 
-        self._save_state()
-
         # Go modules discovery
         if polyglot and (not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry", "docker_hub", "enterprise", "awesome_mcp", "go_modules")):
             logger.info("Crawling Go Modules for cloud-native MCP servers...")
@@ -1875,6 +1939,7 @@ class RegistrySyncMixin:
             except ImportError:
                 logger.warning("Crates.io crawler not available.")
 
+        self._save_state()
         return discovered_count
 
     def probe_runtime_passports(
@@ -1905,7 +1970,7 @@ class RegistrySyncMixin:
                 spec = ServerPackageSpec.from_dict(json.loads(j_file.read_text(encoding="utf-8")))
                 if not spec.versions:
                     continue
-                latest_v = spec.versions[0]
+                latest_v = spec.versions[-1]
                 if latest_v.capabilities.get("runtime_verified"):
                     continue
 
@@ -1947,7 +2012,7 @@ class RegistrySyncMixin:
                 if not tools:
                     continue
 
-                latest_v = spec.versions[0]
+                latest_v = spec.versions[-1]
                 caps = dict(latest_v.capabilities)
                 caps["runtime_verified"] = True
                 caps["tools"] = True
@@ -1986,7 +2051,7 @@ class RegistrySyncMixin:
                     capabilities=caps,
                 )
 
-                new_versions = (updated_v,) + tuple(v for v in spec.versions[1:])
+                new_versions = tuple(spec.versions[:-1]) + (updated_v,)
                 sources = list(spec.sources_merged)
                 if "runtime_sandbox" not in sources:
                     sources.append("runtime_sandbox")
@@ -2014,7 +2079,13 @@ class RegistrySyncMixin:
                     sigstore=spec.sigstore,
                 )
 
-                j_file.write_text(json.dumps(updated_spec.to_dict(), indent=2), encoding="utf-8")
+                j_file.write_text(
+                    json.dumps(
+                        updated_spec.to_dict(), indent=2, ensure_ascii=False
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
                 verified_count += 1
                 logger.info("Runtime verified %s with %d tools.", spec.package_name, len(tools))
             except Exception as e:
