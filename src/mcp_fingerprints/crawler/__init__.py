@@ -101,13 +101,16 @@ class FingerprintGenerator:
 from .crates_io import get_mcp_crates, query_crates_io
 from .docker_hub import extract_docker_stdio_args
 from .maven_central import EnterpriseIndexer
+from .mcp_registry import fetch_official_registry_servers, parse_official_registry_entry
 from .pkg_go_dev import search_pkg_go_dev
 
 __all__ = [
     "EnterpriseIndexer",
     "FingerprintGenerator",
     "extract_docker_stdio_args",
+    "fetch_official_registry_servers",
     "get_mcp_crates",
+    "parse_official_registry_entry",
     "query_crates_io",
     "search_pkg_go_dev",
 ]

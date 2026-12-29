@@ -942,9 +942,13 @@ class RegistrySyncMixin:
 
         # 4. Query Official MCP Registry API (/v0.1/servers)
         if not start_substage or start_substage in ("smithery", "pypi", "npm", "official_registry"):
+            from mcp_fingerprints.crawler.mcp_registry import (
+                parse_official_registry_entry,
+            )
+
             logger.info("Crawling Official MCP Registry (/v0.1/servers)...")
             cursor = self.checkpoint_data.get("cursor") if self.checkpoint_data.get("substage") == "official_registry" else None
-            for _ in range(15):
+            for _ in range(50):
                 self._check_budget("stage_discover_new", substage="official_registry", cursor=cursor)
                 reg_url = "https://registry.modelcontextprotocol.io/v0.1/servers"
                 if cursor:
@@ -954,8 +958,8 @@ class RegistrySyncMixin:
                     break
                 srv_list = reg_data.get("servers", [])
                 for entry in srv_list:
-                    srv = entry.get("server", {})
-                    srv_name = srv.get("name")
+                    parsed = parse_official_registry_entry(entry)
+                    srv_name = parsed.get("name")
                     if not srv_name:
                         continue
                     clean_name = srv_name.replace("/", "_") + ".json"
@@ -964,7 +968,7 @@ class RegistrySyncMixin:
 
                     merged = self.merge_and_enrich_passport(
                         package_name=srv_name,
-                        ecosystem="generic",
+                        ecosystem=parsed.get("ecosystem", "generic"),
                         official_registry_data=entry,
                     )
                     if merged:

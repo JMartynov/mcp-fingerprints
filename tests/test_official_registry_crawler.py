@@ -7,11 +7,12 @@ import urllib.request
 from unittest.mock import patch
 
 import pytest
+from typing_extensions import Self
+
 from mcp_fingerprints.crawler.mcp_registry import (
     fetch_official_registry_servers,
     parse_official_registry_entry,
 )
-from typing_extensions import Self
 
 
 class _FakeResponse:
