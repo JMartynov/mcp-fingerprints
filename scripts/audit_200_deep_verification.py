@@ -152,6 +152,13 @@ def select_stratified_200(
 def _get_ssl_context() -> ssl.SSLContext:
     """Return an SSL context that works on macOS (certifi / project helper)."""
     try:
+        import certifi
+    except ImportError:
+        pass
+    else:
+        return ssl.create_default_context(cafile=certifi.where())
+
+    try:
         from mcp_fingerprints.sync.http_client import _create_ssl_context
 
         ctx = _create_ssl_context()
@@ -159,12 +166,7 @@ def _get_ssl_context() -> ssl.SSLContext:
             return ctx
     except Exception:
         pass
-    try:
-        import certifi
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        return ssl.create_default_context()
+    return ssl.create_default_context()
 
 
 def _build_github_headers(
