@@ -72,7 +72,10 @@ def _is_zero_tool(passport: dict[str, Any]) -> bool:
 
 def _passport_key(passport: dict[str, Any]) -> Any:
     name = passport.get("package_name") or passport.get("name")
-    return name if name else id(passport)
+    if not name:
+        return id(passport)
+    ecosystem = str(passport.get("ecosystem", "") or "").lower()
+    return (ecosystem, str(name))
 
 
 def select_stratified_200(
