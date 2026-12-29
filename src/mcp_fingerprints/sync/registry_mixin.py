@@ -964,7 +964,7 @@ class RegistrySyncMixin:
                 self._check_budget("stage_discover_new", substage="official_registry", cursor=cursor)
                 reg_url = "https://registry.modelcontextprotocol.io/v0.1/servers"
                 if cursor:
-                    reg_url += f"?cursor={urllib.parse.quote(cursor)}"
+                    reg_url += f"?cursor={urllib.parse.quote(cursor, safe='')}"
                 reg_data, _ = _sync_attr("fetch_json", fetch_json)(reg_url)
                 if not reg_data or "servers" not in reg_data:
                     break
@@ -993,7 +993,7 @@ class RegistrySyncMixin:
                             "Discovered and created NEW passport from Official Registry: %s", srv_name
                         )
 
-                cursor = reg_data.get("metadata", {}).get("nextCursor")
+                cursor = (reg_data.get("metadata") or {}).get("nextCursor")
                 if not cursor or not srv_list:
                     break
 

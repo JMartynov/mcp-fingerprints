@@ -65,9 +65,9 @@ def _canonical_toolset_hash(tools: list[dict[str, Any]]) -> str:
 
 def _is_zero_tool(passport: dict[str, Any]) -> bool:
     versions = passport.get("versions") or []
-    if not versions or not isinstance(versions[0], dict):
+    if not versions or not isinstance(versions[-1], dict):
         return False
-    return not (versions[0].get("tool_signatures") or [])
+    return not (versions[-1].get("tool_signatures") or [])
 
 
 def _passport_key(passport: dict[str, Any]) -> Any:
@@ -456,17 +456,6 @@ def _fetch_github_sources(
     return sources, None
 
 
-def _default_fetcher(passport: dict[str, Any], _passport_path: Path) -> str | None:
-    """Best-effort upstream source fetcher for default (non-injected) runs."""
-    owner, repo, _error = _resolve_owner_repo(passport)
-    if not owner or not repo:
-        return None
-    sources, _fetch_error = _fetch_github_sources(owner, repo)
-    if not sources:
-        return None
-    return sources[0][0]
-
-
 def verify_passport_against_source(
     passport: dict[str, Any],
     passport_path: Path,
@@ -477,7 +466,7 @@ def verify_passport_against_source(
     eco = passport.get("ecosystem", "") or ""
 
     versions = passport.get("versions") or []
-    version_entry = versions[0] if versions and isinstance(versions[0], dict) else {}
+    version_entry = versions[-1] if versions and isinstance(versions[-1], dict) else {}
     stored_tools = version_entry.get("tool_signatures") or []
     stored_tool_count = len(stored_tools)
     stored_hash = version_entry.get("toolset_canonical_hash") or ""
@@ -557,9 +546,14 @@ def verify_passport_against_source(
             "details": "no tools extracted from upstream source",
         }
 
+    canonical_extracted = _canonicalize_tools(extracted)
     candidate_hashes = {
-        compute_toolset_canonical_hash(extracted, canonicalizer_version="2.0.0"),
-        compute_toolset_canonical_hash(extracted, canonicalizer_version="1.x"),
+        compute_toolset_canonical_hash(
+            canonical_extracted, canonicalizer_version="2.0.0"
+        ),
+        compute_toolset_canonical_hash(
+            canonical_extracted, canonicalizer_version="1.x"
+        ),
         _canonical_toolset_hash(extracted),
     }
     stored_names = sorted(

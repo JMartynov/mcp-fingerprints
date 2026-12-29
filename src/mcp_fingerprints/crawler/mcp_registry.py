@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -12,6 +13,15 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _OFFICIAL_REGISTRY_BASE_URL = "https://registry.modelcontextprotocol.io/v0.1/servers"
+
+
+def _get_ssl_context() -> ssl.SSLContext:
+    """Return an SSL context that works on macOS (certifi fallback to default)."""
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def parse_official_registry_entry(entry: dict[str, Any]) -> dict[str, Any]:
@@ -78,7 +88,7 @@ def fetch_official_registry_servers(
         return []
 
     results: list[dict[str, Any]] = []
-    seen_names: set[str] = set()
+    name_to_index: dict[str, int] = {}
     cursor: str | None = None
 
     for _ in range(max_pages):
@@ -98,7 +108,9 @@ def fetch_official_registry_servers(
                 req = urllib.request.Request(
                     url, headers={"User-Agent": "VerityRedTeam-MCPPassportSync/1.0"}
                 )
-                with urllib.request.urlopen(req, timeout=15) as resp:
+                with urllib.request.urlopen(
+                    req, timeout=15, context=_get_ssl_context()
+                ) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
             logger.warning("Failed fetching official registry page %s: %s", url, exc)
@@ -113,9 +125,18 @@ def fetch_official_registry_servers(
         for entry in servers_on_page:
             parsed = parse_official_registry_entry(entry)
             name = parsed.get("name", "")
-            if not name or name in seen_names:
+            if not name:
                 continue
-            seen_names.add(name)
+            if name in name_to_index:
+                existing_idx = name_to_index[name]
+                existing = results[existing_idx]
+                if (
+                    existing.get("is_latest") is not True
+                    and parsed.get("is_latest") is True
+                ):
+                    results[existing_idx] = parsed
+                continue
+            name_to_index[name] = len(results)
             results.append(parsed)
             if len(results) >= limit:
                 return results[:limit]

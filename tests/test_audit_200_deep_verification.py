@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from mcp_fingerprints.canonicalizer import compute_toolset_canonical_hash
 from scripts.audit_200_deep_verification import (
     render_audit_report,
     select_stratified_200,
@@ -273,3 +274,79 @@ def test_render_audit_report_includes_summary_and_table() -> None:
     assert "total" in report.lower()
     assert "3" in report
     assert "|" in report
+
+
+def test_verify_passport_uses_latest_version() -> None:
+    """Verification inspects versions[-1], the latest version."""
+    stale_tool = {
+        "name": "stale",
+        "description": "Old tool.",
+        "parameters": {},
+    }
+    passport = {
+        "package_name": "example-server",
+        "ecosystem": "pypi",
+        "versions": [
+            {
+                "version": "1.0.0",
+                "tool_signatures": [stale_tool],
+                "tool_count": 1,
+                "toolset_canonical_hash": _canonical_toolset_hash([stale_tool]),
+            },
+            {
+                "version": "2.0.0",
+                "tool_signatures": _STORED_TOOLS,
+                "tool_count": len(_STORED_TOOLS),
+                "toolset_canonical_hash": _canonical_toolset_hash(_STORED_TOOLS),
+            },
+        ],
+    }
+    result = verify_passport_against_source(
+        passport,
+        Path("data/fingerprints/example-server.json"),
+        fetcher=lambda *_args, **_kwargs: _SOURCE_TWO_TOOLS,
+    )
+    assert result["status"] == "PASS"
+    assert result["stored_tool_count"] == 2
+
+
+def test_verify_passport_accepts_canonicalizer_v2_hash() -> None:
+    """A hash produced by the 2.0.0 canonicalizer yields PASS."""
+    v2_hash = compute_toolset_canonical_hash(
+        _STORED_TOOLS, canonicalizer_version="2.0.0"
+    )
+    passport = _verification_passport(_STORED_TOOLS, hash_value=v2_hash)
+    result = verify_passport_against_source(
+        passport,
+        Path("data/fingerprints/example-server.json"),
+        fetcher=lambda *_args, **_kwargs: _SOURCE_TWO_TOOLS,
+    )
+    assert result["status"] == "PASS"
+    assert result["hash_match"] is True
+
+
+def test_verify_passport_empty_toolset_passes() -> None:
+    """Zero stored and zero extracted tools yield PASS."""
+    passport = _verification_passport([])
+    result = verify_passport_against_source(
+        passport,
+        Path("data/fingerprints/example-server.json"),
+        fetcher=lambda *_args, **_kwargs: _SOURCE_NO_TOOLS,
+    )
+    assert result["status"] == "PASS"
+    assert result["stored_tool_count"] == 0
+    assert result["extracted_tool_count"] == 0
+
+
+def test_verify_passport_zero_stored_but_tools_upstream() -> None:
+    """Zero stored tools against non-empty upstream yields DRIFT."""
+    passport = _verification_passport([])
+    result = verify_passport_against_source(
+        passport,
+        Path("data/fingerprints/example-server.json"),
+        fetcher=lambda *_args, **_kwargs: _SOURCE_TWO_TOOLS,
+    )
+    assert result["status"] == "DRIFT"
+    assert result["stored_tool_count"] == 0
+    assert result["extracted_tool_count"] == 2
+    assert result["hash_match"] is False

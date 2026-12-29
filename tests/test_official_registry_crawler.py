@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 from unittest.mock import patch
 
@@ -245,3 +246,90 @@ def test_fetch_deduplicates_by_name() -> None:
     assert names.count("dup") == 1
     assert set(names) == {"dup", "unique", "other"}
     assert len(servers) == 3
+
+
+def test_fetch_includes_updated_since_query_parameter() -> None:
+    """fetch appends updated_since as a URL-encoded query parameter."""
+    pages = [{"servers": [_make_server("a")], "metadata": {}}]
+    recorded: list[str] = []
+    with patch.object(
+        urllib.request, "urlopen", new=_fake_urlopen_factory(pages, recorded)
+    ):
+        fetch_official_registry_servers(
+            max_pages=1, limit=10, updated_since="2026-01-01T00:00:00Z"
+        )
+
+    assert len(recorded) == 1
+    assert "updated_since=2026-01-01T00%3A00%3A00Z" in recorded[0]
+
+
+def test_fetch_uses_custom_fetcher_callback() -> None:
+    """fetch delegates page retrieval to the provided fetcher callback."""
+    calls: list[str] = []
+
+    def _fetcher(url: str) -> dict:
+        calls.append(url)
+        return {
+            "servers": [_make_server("via-fetcher")],
+            "metadata": {"nextCursor": None},
+        }
+
+    servers = fetch_official_registry_servers(max_pages=3, limit=10, fetcher=_fetcher)
+
+    assert len(calls) == 1
+    assert [s["name"] for s in servers] == ["via-fetcher"]
+
+
+def test_fetch_returns_empty_list_on_network_error() -> None:
+    """A network/HTTP error yields an empty list gracefully."""
+
+    def _boom(req, *args, **kwargs):
+        raise urllib.error.URLError("network down")
+
+    with patch.object(urllib.request, "urlopen", new=_boom):
+        servers = fetch_official_registry_servers(max_pages=3, limit=10)
+
+    assert servers == []
+
+
+def test_fetch_returns_empty_for_nonpositive_bounds() -> None:
+    """max_pages or limit <= 0 returns [] without making any requests."""
+    recorded: list[str] = []
+    with patch.object(
+        urllib.request,
+        "urlopen",
+        new=_fake_urlopen_factory([], recorded),
+    ):
+        assert fetch_official_registry_servers(max_pages=0, limit=10) == []
+        assert fetch_official_registry_servers(max_pages=5, limit=0) == []
+
+    assert recorded == []
+
+
+def test_fetch_prefers_is_latest_true_on_duplicate_names() -> None:
+    """A later is_latest=True entry supersedes an earlier is_latest=False one."""
+    pages = [
+        {
+            "servers": [
+                _make_server("dup", version="1.0.0", is_latest=False),
+                _make_server("other"),
+            ],
+            "metadata": {"nextCursor": "c0"},
+        },
+        {
+            "servers": [
+                _make_server("dup", version="2.0.0", is_latest=True),
+            ],
+            "metadata": {"nextCursor": None},
+        },
+    ]
+    recorded: list[str] = []
+    with patch.object(
+        urllib.request, "urlopen", new=_fake_urlopen_factory(pages, recorded)
+    ):
+        servers = fetch_official_registry_servers(max_pages=5, limit=100)
+
+    dup_entries = [s for s in servers if s["name"] == "dup"]
+    assert len(dup_entries) == 1
+    assert dup_entries[0]["version"] == "2.0.0"
+    assert dup_entries[0]["is_latest"] is True
