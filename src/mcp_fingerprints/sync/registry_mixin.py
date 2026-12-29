@@ -1187,9 +1187,119 @@ class RegistrySyncMixin:
                 pkg_name = f"docker_mcp_{safe_name}"
                 clean_name = f"{pkg_name}.json"
                 target_file = self.output_dir / clean_name
-                if target_file.is_file():
-                    continue
                 repo_url = entry.get("repository_url")
+                if target_file.is_file():
+                    try:
+                        existing = ServerPackageSpec.from_dict(
+                            json.loads(target_file.read_text(encoding="utf-8"))
+                        )
+                    except Exception as exc:
+                        logger.debug(
+                            "Failed to load existing docker passport %s: %s",
+                            clean_name,
+                            exc,
+                        )
+                        continue
+                    if (
+                        (
+                            not existing.repository_url
+                            or "hub.docker.com" in existing.repository_url
+                        )
+                        and repo_url
+                        and "hub.docker.com" not in repo_url
+                    ):
+                        has_tools = any(
+                            bool(v.tool_signatures) for v in existing.versions
+                        )
+                        updated_versions = tuple(existing.versions)
+                        if not has_tools:
+                            try:
+                                tools = (
+                                    self._extract_ast_tools_from_github(
+                                        pkg_name, repo_url=repo_url
+                                    )
+                                    or []
+                                )
+                            except Exception as exc:
+                                logger.debug(
+                                    "Failed AST tool extraction for docker MCP upgrade %s: %s",
+                                    pkg_name,
+                                    exc,
+                                )
+                                tools = []
+                            if tools:
+                                old_versions = list(existing.versions)
+                                base = old_versions[0] if old_versions else None
+                                caps = (
+                                    dict(base.capabilities)
+                                    if base is not None
+                                    else {}
+                                )
+                                caps["tools"] = True
+                                caps["verified_tools"] = True
+                                built = build_version_fingerprint(
+                                    version=(
+                                        base.version
+                                        if base is not None
+                                        else "latest"
+                                    ),
+                                    tools=tools,
+                                    release_date=(
+                                        base.release_date
+                                        if base is not None
+                                        else None
+                                    ),
+                                    capabilities=caps,
+                                )
+                                updated_v = VersionFingerprint(
+                                    version=built.version,
+                                    toolset_canonical_hash=built.toolset_canonical_hash,
+                                    tool_signatures=built.tool_signatures,
+                                    prompt_signatures=(
+                                        base.prompt_signatures
+                                        if base is not None
+                                        else built.prompt_signatures
+                                    ),
+                                    resource_signatures=(
+                                        base.resource_signatures
+                                        if base is not None
+                                        else built.resource_signatures
+                                    ),
+                                    release_date=built.release_date,
+                                    dependencies=(
+                                        base.dependencies
+                                        if base is not None
+                                        else {}
+                                    ),
+                                    connections=(
+                                        base.connections
+                                        if base is not None
+                                        else []
+                                    ),
+                                    capabilities=built.capabilities,
+                                )
+                                if base is not None:
+                                    updated_versions = (updated_v,) + tuple(
+                                        old_versions[1:]
+                                    )
+                                else:
+                                    updated_versions = (updated_v,)
+                        spec_dict = existing.to_dict()
+                        spec_dict["repository_url"] = repo_url
+                        spec_dict["versions"] = [
+                            v.to_dict() for v in updated_versions
+                        ]
+                        existing = ServerPackageSpec.from_dict(spec_dict)
+                        FingerprintGenerator.save_spec_to_file(
+                            existing, target_file
+                        )
+                        discovered_count += 1
+                        logger.info(
+                            "Upgraded docker MCP passport %s with repository_url %s",
+                            pkg_name,
+                            repo_url,
+                        )
+                    continue
                 description = entry.get("description") or ""
                 image = entry.get("image") or f"mcp/{srv_name}"
                 tools: list[dict[str, Any]] = []

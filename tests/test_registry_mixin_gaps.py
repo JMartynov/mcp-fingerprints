@@ -408,6 +408,76 @@ class TestRegistryMixinGaps(unittest.TestCase):
             saved = json.loads(passport_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["repository_url"], GRAFANA_REPO_URL)
 
+    def test_docker_discovery_upgrades_existing_hub_docker_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            passport_path = out_dir / "docker_mcp_grafana.json"
+            existing_spec = ServerPackageSpec(
+                package_name="docker_mcp_grafana",
+                purl="pkg:docker/mcp/grafana",
+                ecosystem="docker",
+                sources_merged=("docker",),
+                repository_url="https://hub.docker.com/r/mcp/grafana",
+                versions=(
+                    VersionFingerprint(
+                        version="latest",
+                        toolset_canonical_hash=EMPTY_TOOLSET_HASH,
+                    ),
+                ),
+            )
+            passport_path.write_text(
+                json.dumps(existing_spec.to_dict()), encoding="utf-8"
+            )
+            sync = PassportSynchronizer(output_dir=out_dir)
+            sync.checkpoint_data = {
+                "current_stage": "stage_discover_new",
+                "substage": "docker_hub",
+            }
+            registry_server = {
+                "name": "grafana",
+                "image": "mcp/grafana",
+                "repository_url": GRAFANA_REPO_URL,
+                "commit": "abc123def",
+                "title": "Grafana",
+                "description": "Grafana MCP server",
+                "category": "monitoring",
+                "required_env_vars": ["GRAFANA_URL", "GRAFANA_API_KEY"],
+            }
+            with ExitStack() as stack:
+                stack.enter_context(
+                    patch(
+                        _DOCKER_REGISTRY_FN,
+                        return_value=[registry_server],
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch(
+                        _DOCKER_HUB_CRAWLER_FN,
+                        return_value=[],
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch.object(
+                        sync,
+                        "_extract_ast_tools_from_github",
+                        return_value=[],
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch(
+                        _SYNC_FETCH_JSON,
+                        return_value=(None, None),
+                        create=True,
+                    )
+                )
+                sync.discover_new_mcps(limit=10, docker=True)
+
+            saved = json.loads(passport_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["repository_url"], GRAFANA_REPO_URL)
+
 
 if __name__ == "__main__":
     unittest.main()
