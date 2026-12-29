@@ -23,6 +23,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from mcp_fingerprints.canonicalizer import compute_toolset_canonical_hash
+
 _PASSPORT_SKIP_FILES = {"sync_state.json", "index.json", ".passport_index.pickle"}
 
 
@@ -555,20 +557,33 @@ def verify_passport_against_source(
             "details": "no tools extracted from upstream source",
         }
 
-    computed_hash = _canonical_toolset_hash(extracted)
+    candidate_hashes = {
+        compute_toolset_canonical_hash(extracted, canonicalizer_version="2.0.0"),
+        compute_toolset_canonical_hash(extracted, canonicalizer_version="1.x"),
+        _canonical_toolset_hash(extracted),
+    }
     stored_names = sorted(
         (t.get("name") or "") for t in stored_tools if isinstance(t, dict)
     )
     extracted_names = sorted(t["name"] for t in extracted)
     names_match = stored_names == extracted_names
-    hash_match = bool(stored_hash) and computed_hash == stored_hash
 
-    status = "PASS" if (names_match and hash_match) else "DRIFT"
-    details = (
-        "tool names and canonical hash match"
-        if status == "PASS"
-        else f"names_match={names_match}, hash_match={hash_match}"
-    )
+    if stored_tool_count == 0 and extracted_tool_count == 0:
+        hash_match = (not stored_hash) or (stored_hash in candidate_hashes)
+        status = "PASS" if hash_match else "DRIFT"
+        details = (
+            "empty toolset (0 == 0)"
+            if status == "PASS"
+            else f"names_match={names_match}, hash_match={hash_match}"
+        )
+    else:
+        hash_match = bool(stored_hash) and stored_hash in candidate_hashes
+        status = "PASS" if (names_match and hash_match) else "DRIFT"
+        details = (
+            "tool names and canonical hash match"
+            if status == "PASS"
+            else f"names_match={names_match}, hash_match={hash_match}"
+        )
     return {
         "package_name": pkg_name,
         "ecosystem": eco,
