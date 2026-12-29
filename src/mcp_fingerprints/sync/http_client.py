@@ -8,6 +8,7 @@ import os
 import ssl
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("mcp_fingerprints.synchronizer")
@@ -16,7 +17,7 @@ logger = logging.getLogger("mcp_fingerprints.synchronizer")
 def _create_ssl_context() -> ssl.SSLContext:
     """Create a verified TLS SSLContext (with optional custom CA bundle via SSL_CERT_FILE)."""
     ca_file = os.environ.get("SSL_CERT_FILE")
-    if not ca_file:
+    if not (ca_file and Path(ca_file).is_file()):
         try:
             import certifi
 

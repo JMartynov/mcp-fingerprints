@@ -114,7 +114,6 @@ def _normalize_github_repo_url(repo_url: str | None) -> str | None:
     cleaned = repo_url.strip()
     if not cleaned:
         return None
-    cleaned = cleaned.split("#", 1)[0].strip()
     cleaned = cleaned.removeprefix("git+")
     if cleaned.startswith("github:"):
         cleaned = f"https://github.com/{cleaned[len('github:'):]}"
@@ -124,11 +123,17 @@ def _normalize_github_repo_url(repo_url: str | None) -> str | None:
         cleaned = f"https://github.com/{cleaned[len('git://github.com/'):]}"
     elif cleaned.startswith("ssh://git@github.com/"):
         cleaned = f"https://github.com/{cleaned[len('ssh://git@github.com/'):]}"
-    cleaned = cleaned.removesuffix(".git")
-    cleaned = cleaned.rstrip("/")
-    if "github.com" not in cleaned:
+    elif cleaned.startswith("ssh://git@github.com:"):
+        cleaned = f"https://github.com/{cleaned[len('ssh://git@github.com:'):]}"
+    parsed = urllib.parse.urlparse(cleaned)
+    netloc = parsed.netloc.lower()
+    if netloc not in {"github.com", "www.github.com"}:
         return None
-    return cleaned
+    path = parsed.path.rstrip("/").removesuffix(".git").rstrip("/")
+    parts = [p for p in path.split("/") if p]
+    if len(parts) < 2:
+        return None
+    return f"https://github.com/{parts[0]}/{parts[1]}"
 
 
 class RegistrySyncMixin:
@@ -786,7 +791,6 @@ class RegistrySyncMixin:
         if not candidates_to_probe:
             return 0
         
-        candidates_to_probe = candidates_to_probe[:limit]
         state_lock = threading.Lock()
         
         def _process_candidate(item: tuple[Path, ServerPackageSpec, str | None, str]) -> bool:
@@ -886,17 +890,43 @@ class RegistrySyncMixin:
                         gateway_caps["http_status"] = 404
                         gateway_caps["archival_reason"] = "Repository or package returned HTTP 404/Not Found"
                         tools = []
-                    
+
                     if not tools and check_repo:
-                        fallback_tools = self._extract_ast_tools_from_github(spec.package_name, check_repo)
-                        if fallback_tools:
-                            tools = fallback_tools
-                            gateway_caps["pypi_fallback_github_ast"] = True
-                        else:
-                            readme_tools = self._extract_tools_from_github_readme(spec.package_name, check_repo)
-                            if readme_tools:
-                                tools = readme_tools
-                                gateway_caps["documentation_extracted_tools"] = True
+                        normalized_repo = _normalize_github_repo_url(check_repo)
+                        if normalized_repo and "github.com" in normalized_repo:
+                            try:
+                                fallback_tools = self._extract_ast_tools_from_github(
+                                    spec.package_name, normalized_repo
+                                )
+                            except ArchiveNotFoundError:
+                                fallback_tools = []
+                            except Exception as exc:
+                                logger.debug(
+                                    "pypi GitHub AST fallback failed for %s: %s",
+                                    spec.package_name,
+                                    exc,
+                                )
+                                fallback_tools = []
+                            if fallback_tools:
+                                tools = fallback_tools
+                                gateway_caps["pypi_fallback_github_ast"] = True
+                            else:
+                                try:
+                                    readme_tools = self._extract_tools_from_github_readme(
+                                        spec.package_name, normalized_repo
+                                    )
+                                except ArchiveNotFoundError:
+                                    readme_tools = []
+                                except Exception as exc:
+                                    logger.debug(
+                                        "pypi GitHub README fallback failed for %s: %s",
+                                        spec.package_name,
+                                        exc,
+                                    )
+                                    readme_tools = []
+                                if readme_tools:
+                                    tools = readme_tools
+                                    gateway_caps["documentation_extracted_tools"] = True
                     
                     with state_lock:
 
@@ -965,27 +995,33 @@ class RegistrySyncMixin:
                         self.state["ast_probed_repos"] = list(ast_probed_repos)
             return False
 
+        probed_count = 0
         try:
-            for idx, candidate in enumerate(candidates_to_probe):
-                self._check_budget("stage_enrich_ast", cursor=candidate[0].name)
-            
+            batch_size = max(max_workers, 1)
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-                futures = {executor.submit(_process_candidate, c): c for c in candidates_to_probe}
-                for probed_count, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-                    if future.result():
-                        enriched_count += 1
-                        
-                    # Ensure we save state periodically based on probes
-                    if probed_count % 50 == 0:
-                        self._save_state()
-                        
-                    if enriched_count >= limit:
-                        break
+                offset = 0
+                while offset < len(candidates_to_probe) and enriched_count < limit:
+                    batch = candidates_to_probe[offset:offset + batch_size]
+                    offset += len(batch)
+                    futures = {executor.submit(_process_candidate, c): c for c in batch}
+                    for future in concurrent.futures.as_completed(futures):
+                        candidate = futures[future]
+                        self._check_budget("stage_enrich_ast", cursor=candidate[0].name)
+                        if future.result():
+                            enriched_count += 1
+                        probed_count += 1
+                        # Ensure we save state periodically based on probes
+                        if probed_count % 50 == 0:
+                            with state_lock:
+                                self._save_state()
+                        if enriched_count >= limit:
+                            break
         except KeyboardInterrupt:
             logger.info("Interrupted. Saving state...")
         finally:
             logger.info("Enriched %d passports with static AST tools", enriched_count)
-            self._save_state()
+            with state_lock:
+                self._save_state()
         return enriched_count
 
     def discover_new_mcps(self, limit: int = 500, docker: bool = False, polyglot: bool = False) -> int:
@@ -1209,7 +1245,8 @@ class RegistrySyncMixin:
                         and "hub.docker.com" not in repo_url
                     ):
                         has_tools = any(
-                            bool(v.tool_signatures) for v in existing.versions
+                            any(t.name and t.name != "unknown" for t in v.tool_signatures)
+                            for v in existing.versions
                         )
                         updated_versions = tuple(existing.versions)
                         if not has_tools:
@@ -1473,7 +1510,8 @@ class RegistrySyncMixin:
             # Maven
             for pkg in indexer.discover_maven():
                 pkg_name = pkg["name"]
-                clean_name = f"{pkg['ecosystem']}/{pkg_name[0].lower()}/{pkg_name}.json"
+                safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
                 if not (self.output_dir / clean_name).exists():
                     try:
                         spec = FingerprintGenerator.generate_server_spec(
@@ -1505,7 +1543,8 @@ class RegistrySyncMixin:
             # NuGet
             for pkg in indexer.discover_nuget():
                 pkg_name = pkg["name"]
-                clean_name = f"{pkg['ecosystem']}/{pkg_name[0].lower()}/{pkg_name}.json"
+                safe_pkg = re.sub(r"[^a-zA-Z0-9._-]", "_", pkg_name)
+                clean_name = f"{pkg['ecosystem']}/{safe_pkg[0].lower()}/{safe_pkg}.json"
                 if not (self.output_dir / clean_name).exists():
                     try:
                         spec = FingerprintGenerator.generate_server_spec(
@@ -1684,7 +1723,10 @@ class RegistrySyncMixin:
             go_repos = discover_go_mcp_servers("mcp-go mcp-golang cloud-native")
             for repo_info in go_repos:
                 full_name = repo_info["full_name"]
-                owner, repo_name = full_name.split("/")
+                parts = full_name.split("/")
+                if len(parts) < 2:
+                    continue
+                owner, repo_name = parts[0], parts[1]
                 pkg_name = f"go_{owner}_{repo_name}"
                 clean_name = f"{pkg_name}.json"
                 
@@ -1737,7 +1779,10 @@ class RegistrySyncMixin:
                         if not full_name:
                             continue
                             
-                        owner, repo_name = full_name.split("/")
+                        parts = full_name.split("/")
+                        if len(parts) < 2:
+                            continue
+                        owner, repo_name = parts[0], parts[1]
                         pkg_name = f"github_{owner}_{repo_name}"
                         clean_name = f"{pkg_name}.json"
                         
@@ -1958,8 +2003,15 @@ class RegistrySyncMixin:
                     license=spec.license,
                     keywords=spec.keywords,
                     aliases=spec.aliases,
+                    dist_tags=spec.dist_tags,
                     versions=new_versions,
                     sources_merged=tuple(sources),
+                    transport=spec.transport,
+                    remote_endpoint=spec.remote_endpoint,
+                    auth_type=spec.auth_type,
+                    headers_schema=spec.headers_schema,
+                    commit_sha=spec.commit_sha,
+                    sigstore=spec.sigstore,
                 )
 
                 j_file.write_text(json.dumps(updated_spec.to_dict(), indent=2), encoding="utf-8")
