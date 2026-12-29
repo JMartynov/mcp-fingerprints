@@ -1,8 +1,8 @@
 # TASK_BOARD.md — `mcp-fingerprints`
 
-> **Package Version:** `1.6.7` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
-> **Passport Corpus:** `6,784` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`)  
-> **Last Reconciled:** 2026-12-25  
+> **Package Version:** `1.6.9` (aligned across `pyproject.toml`, `src/mcp_fingerprints/__init__.py`, `uv.lock`)  
+> **Passport Corpus:** `6,554` JSON files in `data/fingerprints/` (excluding `index.json` and `sync_state.json`; `6,784` total entries validated by `validate_passports.py`)  
+> **Last Reconciled:** 2026-12-29  
 > **Detailed Specs:** [`docs/tasks/roadmap_board_specifications.md`](docs/tasks/roadmap_board_specifications.md)
 
 ---
@@ -41,6 +41,8 @@
 | **109** | Fix shadowed `FastMcpAstVisitor.visit_Module` (`F811`) | `src/mcp_fingerprints/ast_parser/python.py` (`4265f572`), `tests/test_python_ast_visit_module.py` (`398fc7b7`); `self._current_module_node: ast.Module \| None = None` initialized in `__init__` *(ID collision: `docs/tasks/master_plan_360_system_audit_and_verification.md` also uses Task ID `109` for Pillar 1 sampling)* |
 | **110** | Sigstore Keyless SBOM Attestation & Cryptographic Verification | [`docs/tasks/task_110_sigstore_sbom_keyless_attestation.md`](docs/tasks/task_110_sigstore_sbom_keyless_attestation.md); `verify_sigstore_bundle_crypto()` in `src/mcp_fingerprints/sbom_exporter.py`, optional `sigstore>=4.0.0` extra in `pyproject.toml`, offline unit tests in `tests/test_sbom_exporter.py`, `.github/workflows/release.yml` keyless signing (`cosign-release: "v3.0.2"`, `passports.json.gz`, `sbom.cdx.json` + `.sigstore.json` bundles in `ASSETS`; live signing runs on next GitHub Release) |
 | **111** | Refresh Passport for `JeanFrancoisGagne/crapkit` `0.9.0` | [`docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md`](docs/tasks/task_111_refresh_crapkit_0_9_0_passport.md) · [Issue #114](https://github.com/JMartynov/mcp-fingerprints/issues/114); `data/fingerprints/JeanFrancoisGagne_crapkit.json` updated with `0.9.0` (12 tools, `capabilities.tools: true`, `toolset_canonical_hash: sha256:f010d152d...`, historical `0.7.5` preserved) and `passports.json.gz` rebuilt |
+| **112** | New MCP Fingerprint Sources Research & Official MCP Registry v0.1 Upgrade | [`docs/research/mcp_fingerprint_sources_proposal_2026_12.md`](docs/research/mcp_fingerprint_sources_proposal_2026_12.md), `src/mcp_fingerprints/crawler/mcp_registry.py`, `src/mcp_fingerprints/crawler/__init__.py`, `src/mcp_fingerprints/sync/registry_mixin.py`, `tests/test_official_registry_crawler.py` |
+| **113** | 200-MCP Deep Source-Truth Verification Audit | [`docs/reports/audit_200_deep_verification_2026_12.md`](docs/reports/audit_200_deep_verification_2026_12.md), `scripts/audit_200_deep_verification.py`, `tests/test_audit_200_deep_verification.py` (`44 PASS`, `51 DRIFT`, `20 NO_TOOLS_UPSTREAM`, `85 UNREACHABLE`) |
 | **21** | Clean Architecture: Ecosystem Boundary Documentation & Governance | All 5 roadmap ACs checked; `tests/test_community_health.py` (`6 passed`) |
 | **Lint Gate (`ruff check src tests scripts`)** | Done | **0 errors** (`src`/`tests` `hub_resolver.py` `SIM102` fixed, `scripts/` `51 → 0`; enforced in CI `.github/workflows/e2e.yml`) |
 
@@ -62,4 +64,7 @@
 
 ### Backlog
 
+- **PyPI `1.6.9` Publish**: `dist/mcp_fingerprints-1.6.9*` built locally; publish with `UV_PUBLISH_TOKEN` or CI OIDC when available.
+- **200-MCP Audit Re-Enrichment**: Re-run `mcp-fingerprints sync --enrich-ast` on the `51 DRIFT` cohort (zero-tool/under-extracted passports with 2–20 upstream AST tools) and integrate `github.com/docker/mcp-registry` (`servers/*/server.yaml`) to resolve `docker_mcp_*` `UNREACHABLE` entries.
+- **`registry_mixin.py` Checkpoint & Test Polish**: Clean up `start_substage` `"polyglot"` tuples (`L1125`, `L1201`) and add a unit test for Official Registry cursor checkpointing in `discover_new_mcps`.
 - No standalone wrapper AST re-index script exists in `scripts/`, though module-level re-indexers exist in `src/mcp_fingerprints/reindex_sdk_passports.py` and `src/mcp_fingerprints/reindex_golang_passports.py` (`daily_sync.yml` handles `add_tool` docstrings in future syncs).
