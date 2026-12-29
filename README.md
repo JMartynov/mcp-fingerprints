@@ -4,7 +4,7 @@
 [![Passports Count](https://img.shields.io/badge/passports-6554-blue.svg)](data/fingerprints)
 [![Tools Provided](https://img.shields.io/badge/with_tools-710-green.svg)](data/fingerprints)
 [![Tombstoned Servers](https://img.shields.io/badge/tombstoned-150-inactive.svg)](data/fingerprints)
-[![Test Suite](https://img.shields.io/badge/tests-760+_passing-brightgreen.svg)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-780+_passing-brightgreen.svg)](tests/)
 [![Invariant Suite](https://img.shields.io/badge/invariants-5_pillars_verified-blue.svg)](docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md)
 [![Ecosystem Audit](https://img.shields.io/badge/ecosystem_audit-14+_benchmarked-purple.svg)](docs/reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -27,7 +27,7 @@ An open-source, automated database and knowledge base of **Model Context Protoco
 
 ## Key Features
 - **6,554 Indexed Passports (6,784 validated entries; 6,749 compiled in `passports.json.gz`)**: Cross-indexed across npm, PyPI, Crates.io, Maven Central, Docker Hub, GitHub polyglot registries, the Official MCP Registry v0.1, and `docker/mcp-registry`.
-- **Automated Invariant Verification Suite (760+ Passing Tests)**: 5 core invariant pillars verified across subprocess sandboxing, JSON-RPC protocol conformance, canonical SHA-256 order-invariance, tri-layer metric boundaries, lossless configuration patching, supply-chain drift detection, and polyglot AST/OpenAPI parsing ([`docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md`](docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md)).
+- **Automated Invariant Verification Suite (780+ Passing Tests)**: 5 core invariant pillars verified across subprocess sandboxing, JSON-RPC protocol conformance, canonical SHA-256 order-invariance, tri-layer metric boundaries, lossless configuration patching, supply-chain drift detection, and polyglot AST/OpenAPI parsing ([`docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md`](docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md)).
 - **Empirical Ecosystem Research Audit**: Comprehensive empirical audit of 1,000 real MCP servers across 5 representative groups (Rust, Go, JVM/.NET, Regional/International, Monorepos/Containers) cataloging systemic blind spots and remedies ([`docs/research/master_mcp_ecosystem_audit_report.md`](docs/research/master_mcp_ecosystem_audit_report.md)).
 - **Industry Benchmark & Registry Gap Analysis**: Comparative evaluation against parallel MCP registries, catalogs, discovery engines, and schema indexers (Smithery, PulseMCP, Official MCP Registry, Glama, Docker MCP Catalog) focusing on structural classification and cataloging features ([`docs/reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md`](docs/reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md)).
 - **Full Polyglot & Macro Ingestion Engines**: First-class support for Rust `rmcp` macros (`#[tool(...)] async fn`), Go `mark3labs/mcp-go` builder patterns, Spring AI `@Tool`, C# .NET `[McpServerTool]`, standalone PEP 723 `uvx` scripts, and CJK multilingual Unicode preservation.
@@ -313,13 +313,13 @@ MCP Fingerprints extracts rich parameter schemas and runtime protocol hints dire
 
 ---
 
-## 🛡️ Automated Invariant Verification Suite (760+ Passing Tests)
+## 🛡️ Automated Invariant Verification Suite (780+ Passing Tests)
 
-`mcp-fingerprints` enforces rigorous mathematical and structural integrity guarantees across all subsystems. The automated verification suite encompasses **760+ passing tests** organized into **five core invariant pillars**, ensuring zero regression, strict protocol adherence, and robust subprocess isolation.
+`mcp-fingerprints` enforces rigorous mathematical and structural integrity guarantees across all subsystems. The automated verification suite encompasses **780+ passing tests** organized into **five core invariant pillars**, ensuring zero regression, strict protocol adherence, and robust subprocess isolation.
 
 ```mermaid
 flowchart TD
-    subgraph Suite["Automated Invariant Verification Suite (760+ Passing Tests)"]
+    subgraph Suite["Automated Invariant Verification Suite (780+ Passing Tests)"]
         direction TB
         P1["Pillar 1: Subprocess Sandboxing & JSON-RPC Protocol\ntests/test_live_cli_sandbox_invariants.py"]
         P2["Pillar 2: Canonicalizer, Domain Isolation & Snapshots\ntests/test_live_canonicalizer_snapshot_invariants.py"]
@@ -394,7 +394,7 @@ python3 -m pytest tests/test_live_cli_sandbox_invariants.py \
                  tests/test_live_config_scanner_tamper_drift.py \
                  tests/test_live_ast_openapi_zero_tool_parsers.py -v
 
-# Run the complete test suite (760+ passing tests)
+# Run the complete test suite (780+ passing tests)
 python3 -m pytest tests/ -v
 ```
 
@@ -466,7 +466,7 @@ Running Full Sandboxed Demo Suite
 ------------------------------------------------------------
 ▶ Executing: --version
 ------------------------------------------------------------
-mcp-fingerprints 1.6.10
+mcp-fingerprints 1.6.11
 
 ------------------------------------------------------------
 ▶ Executing: --help

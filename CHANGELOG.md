@@ -2,6 +2,32 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+# Release Notes - v1.6.11
+
+> **Release Version**: `v1.6.11`  
+> **Release Date**: 2026-12-29  
+> **Status**: Production Release  
+> **Package**: [`mcp-fingerprints`](https://pypi.org/project/mcp-fingerprints/)
+
+---
+
+## 🌟 Overview & Highlights
+
+`v1.6.11` is a hardening release delivering thread-safety, security, and metadata parity fixes from deep code review:
+1. **Thread-Safety & Checkpointing**: Guarded `_save_state()` with `state_lock` and added in-loop budget checkpointing in `enrich_zero_tool_passports`.
+2. **Registry & Crawler Hardening**:
+   - Upgraded `"unknown"` placeholders for `docker_mcp_*` passports.
+   - Hardened `_normalize_github_repo_url` with strict host/query/`.git/` validation.
+   - Added traversal and URL-encoding guards in `docker_mcp_registry`.
+   - Added `isLatest`/`limit` page-boundary handling and `nextCursor` loop guards in `mcp_registry`.
+3. **Metadata Preservation & Audit Parity**:
+   - Preserved all `ServerPackageSpec` metadata in `FingerprintGenerator.add_version_to_spec` and `probe_runtime_passports`.
+   - Aligned unstripped schema hashes in `audit_200_deep_verification` and capped tool inspection at 15 files.
+   - Added `SSL_CERT_FILE` validation with `certifi.where()` fallback in `http_client`.
+4. **Quality**: `787` passing unit tests.
+
+---
+
 # Release Notes - v1.6.10
 
 > **Release Version**: `v1.6.10`  
