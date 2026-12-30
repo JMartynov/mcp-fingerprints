@@ -15,6 +15,7 @@ from mcp_fingerprints.canonicalizer import (
 from mcp_fingerprints.distance import (
     compute_capability_similarity,
     compute_version_topology_similarity,
+    jaccard_similarity,
 )
 from mcp_fingerprints.index import FingerprintFastIndex
 from mcp_fingerprints.models import (
@@ -216,6 +217,8 @@ class FingerprintMatcher:
         # ---------------------------------------------------------------------
         best_match: FingerprintMatchResult | None = None
         highest_score = 0.0
+        best_matched_count = 0
+        best_jaccard = 0.0
 
         # Narrow candidate packages by tool name overlap or server name hint
         candidate_pkg_names: set[str] = set()
@@ -253,7 +256,14 @@ class FingerprintMatcher:
 
                 if composite_score > highest_score:
                     highest_score = composite_score
-                    matched_count = len(observed_tool_names) - len(unmatched_obs)
+                    matched_count = max(
+                        0, len(observed_tool_names) - len(unmatched_obs)
+                    )
+                    best_matched_count = matched_count
+                    best_jaccard = jaccard_similarity(
+                        set(observed_tool_names),
+                        {s.name for s in ver_sig.tool_signatures},
+                    )
                     matched_cv = str(
                         getattr(ver_sig, "canonicalizer_version", "1.x") or "1.x"
                     )
@@ -271,7 +281,7 @@ class FingerprintMatcher:
                             strict_none=matched_cv.startswith("2."),
                         )
                     best_match = FingerprintMatchResult(
-                        matched=composite_score >= min_confidence_threshold,
+                        matched=False,
                         package_name=p_name,
                         purl=pkg_spec.purl,
                         matched_version=ver_sig.version,
@@ -292,14 +302,37 @@ class FingerprintMatcher:
                         trust_source="passport",
                     )
 
-        if best_match and best_match.confidence_score >= min_confidence_threshold:
-            return best_match
+        total_observed = len(observed_tool_sigs_v2)
+        if best_match is not None:
+            overlap_ratio = (
+                (best_matched_count / total_observed) if total_observed else 0.0
+            )
+            overlap_gate_ok = best_matched_count >= 2 and (
+                overlap_ratio >= 0.4 or best_jaccard >= 0.35
+            )
+            if (
+                overlap_gate_ok
+                and best_match.confidence_score >= min_confidence_threshold
+            ):
+                best_match.matched = True
+                return best_match
+            if best_matched_count >= 1:
+                best_match.matched = False
+                best_match.match_layer = "AMBIGUOUS_PARTIAL"
+                return best_match
+            return FingerprintMatchResult(
+                matched=False,
+                confidence_score=highest_score,
+                match_layer="NO_CONFIDENT_MATCH",
+                total_observed_tools=total_observed,
+                unmatched_observed_tools=observed_tool_names,
+            )
 
         return FingerprintMatchResult(
             matched=False,
             confidence_score=highest_score,
-            match_layer="NONE",
-            total_observed_tools=len(observed_tool_sigs_v2),
+            match_layer="NO_CONFIDENT_MATCH",
+            total_observed_tools=total_observed,
             unmatched_observed_tools=observed_tool_names,
         )
 
