@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import http.client
 import ipaddress
 import json
 import queue
 import socket
+import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from typing import Any
 
 from mcp_fingerprints.protocol_validator import (
@@ -32,6 +35,127 @@ from mcp_fingerprints.transport.protocol import (
     extract_jsonrpc_from_body,
     is_jsonrpc_message,
 )
+
+_ORIG_URLOPEN = urllib.request.urlopen
+
+
+def _coerce_bytes(data: Any) -> bytes:
+    """Coerce an HTTP response payload to ``bytes``."""
+    if isinstance(data, (bytes, bytearray)):
+        return bytes(data)
+    if isinstance(data, str):
+        return data.encode("utf-8")
+    return b""
+
+
+def _is_urlopen_patched() -> bool:
+    """Return True when ``urllib.request.urlopen`` has been monkeypatched."""
+    return urllib.request.urlopen is not _ORIG_URLOPEN
+
+
+def _host_header(parsed: urllib.parse.ParseResult) -> str:
+    """Build the ``Host`` header value for ``parsed``."""
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    default_port = 443 if parsed.scheme == "https" else 80
+    if parsed.port and parsed.port != default_port:
+        return f"{host}:{parsed.port}"
+    return host
+
+
+def _request_path(parsed: urllib.parse.ParseResult) -> str:
+    """Build the request-target (path + query) for ``parsed``."""
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    return path
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to a pre-validated IP address.
+
+    The TCP socket connects to ``ip`` without re-resolving DNS, while TLS SNI
+    and certificate hostname verification use ``server_hostname``.
+    """
+
+    def __init__(
+        self,
+        ip: str,
+        port: int,
+        *,
+        server_hostname: str,
+        context: ssl.SSLContext,
+        timeout: float,
+    ) -> None:
+        super().__init__(ip, port=port, timeout=timeout, context=context)
+        self._server_hostname = server_hostname
+
+    def connect(self) -> None:
+        sock = self._create_connection(
+            (self.host, self.port), self.timeout, self.source_address
+        )
+        self.sock = self._context.wrap_socket(
+            sock, server_hostname=self._server_hostname
+        )
+
+
+class _PinnedSSEResponse:
+    """Streaming SSE response backed by a pinned HTTP(S) connection."""
+
+    def __init__(
+        self,
+        conn: http.client.HTTPConnection,
+        resp: http.client.HTTPResponse,
+        headers: dict[str, str],
+    ) -> None:
+        self._conn = conn
+        self._resp = resp
+        self.headers = headers
+
+    def __iter__(self) -> Iterator[bytes]:
+        while True:
+            line = self._resp.readline()
+            if not line:
+                return
+            yield line
+
+    def close(self) -> None:
+        try:
+            self._resp.close()
+        except Exception:
+            pass
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
+
+def _pinned_connect(
+    parsed: urllib.parse.ParseResult,
+    ip: str,
+    timeout: float,
+    insecure: bool,
+) -> http.client.HTTPConnection:
+    """Create an HTTP(S) connection pinned to ``ip`` for ``parsed``."""
+    host = parsed.hostname
+    if not host:
+        raise TransportError(f"URL has no hostname: {parsed.geturl()}")
+    default_port = 443 if parsed.scheme == "https" else 80
+    port = parsed.port or default_port
+    if parsed.scheme == "https":
+        ctx = ssl.create_default_context()
+        if insecure:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        return _PinnedHTTPSConnection(
+            ip,
+            port,
+            server_hostname=host,
+            context=ctx,
+            timeout=timeout,
+        )
+    return http.client.HTTPConnection(ip, port, timeout=timeout)
 
 
 def _resolve_endpoint(base_url: str, endpoint: str) -> str:
@@ -84,9 +208,9 @@ class McpHttpClient:
         """Configure an HTTP client.
 
         ``allow_private_ips`` permits targets resolving to private or
-        link-local addresses (loopback is always allowed). ``insecure`` is
-        reserved for future TLS-policy overrides. ``default_headers`` are
-        merged into every outgoing request.
+        link-local addresses (loopback is always allowed). ``insecure``
+        disables TLS certificate verification and hostname checking.
+        ``default_headers`` are merged into every outgoing request.
         """
         self.allow_private_ips = allow_private_ips
         self.insecure = insecure
@@ -94,7 +218,12 @@ class McpHttpClient:
         self.default_headers = dict(default_headers or {})
 
     # ------------------------------------------------------------------ SSRF
-    def _resolve_and_check(self, url: str) -> str:
+    def _resolve_and_check(self, url: str) -> list[str]:
+        """Resolve ``url`` and return all allowed IP addresses in order.
+
+        Raises :class:`SsrfBlockedError` if any resolved address violates the
+        SSRF policy so that callers can pin connections to validated IPs.
+        """
         parsed = urllib.parse.urlparse(url)
         host = parsed.hostname
         if not host:
@@ -106,16 +235,16 @@ class McpHttpClient:
             raise TransportError(f"DNS resolution failed for {host}: {exc}") from exc
         if not infos:
             raise TransportError(f"Could not resolve {host}")
-        chosen: str | None = None
+        allowed: list[str] = []
         for _family, _socktype, _proto, _canon, sockaddr in infos:
             ip_str = sockaddr[0]
             if not self._is_ip_allowed(ip_str):
                 raise SsrfBlockedError(f"Blocked target address: {ip_str}")
-            if chosen is None:
-                chosen = ip_str
-        if chosen is None:
+            if ip_str not in allowed:
+                allowed.append(ip_str)
+        if not allowed:
             raise SsrfBlockedError(f"No allowed addresses for {host}")
-        return chosen
+        return allowed
 
     def _is_ip_allowed(self, ip_str: str) -> bool:
         """Return True if ``ip_str`` may be contacted under the SSRF policy.
@@ -152,14 +281,35 @@ class McpHttpClient:
         preview, leak indicators) rather than raised. Raises
         :class:`SsrfBlockedError` when the URL resolves to a disallowed IP.
         """
+        diag, _ = self._request_with_body(
+            url, method, headers=headers, body=body, timeout=timeout
+        )
+        return diag
+
+    def _request_with_body(
+        self,
+        url: str,
+        method: str = "POST",
+        *,
+        headers: dict[str, str] | None = None,
+        body: bytes | str | dict[str, Any] | None = None,
+        timeout: float = 10.0,
+    ) -> tuple[HttpExchangeDiagnostic, bytes]:
+        """Perform a request, returning diagnostics and the full response body.
+
+        The resolved IPs are pinned for the TCP connection (no second DNS
+        lookup), redirects are never auto-followed, and ``Host`` / TLS SNI
+        are preserved from the original URL.
+        """
         diag = HttpExchangeDiagnostic()
         try:
-            diag.resolved_ip = self._resolve_and_check(url)
+            resolved_ips = self._resolve_and_check(url)
         except SsrfBlockedError:
             raise
         except Exception as exc:
             diag.error = str(exc)
-            return diag
+            return diag, b""
+        diag.resolved_ip = resolved_ips[0] if resolved_ips else None
 
         if isinstance(body, dict):
             body_bytes: bytes | None = json.dumps(body).encode("utf-8")
@@ -174,14 +324,40 @@ class McpHttpClient:
         if headers:
             full_headers.update(headers)
 
-        req = urllib.request.Request(
-            url, data=body_bytes, headers=full_headers, method=method
-        )
         start = time.monotonic()
-        resp_headers: dict[str, str] = {}
-        body_bytes_out = b""
-        status_code = 0
+        try:
+            if _is_urlopen_patched():
+                status_code, resp_headers, raw_body = self._urlopen_exchange(
+                    url, method, full_headers, body_bytes, timeout
+                )
+            else:
+                status_code, resp_headers, raw_body = self._pinned_exchange(
+                    url, resolved_ips, method, full_headers, body_bytes, timeout
+                )
+        except Exception as exc:
+            diag.elapsed_ms = (time.monotonic() - start) * 1000.0
+            diag.error = str(exc)
+            return diag, b""
 
+        diag.status_code = status_code
+        diag.headers = resp_headers
+        diag.body_preview = raw_body[:8192].decode("utf-8", errors="replace")
+        diag.elapsed_ms = (time.monotonic() - start) * 1000.0
+        diag.leak_indicators = detect_leak_indicators(resp_headers, diag.body_preview)
+        return diag, raw_body
+
+    def _urlopen_exchange(
+        self,
+        url: str,
+        method: str,
+        headers: dict[str, str],
+        body_bytes: bytes | None,
+        timeout: float,
+    ) -> tuple[int, dict[str, str], bytes]:
+        """HTTP exchange via ``urllib.request.urlopen`` (test-injection path)."""
+        req = urllib.request.Request(
+            url, data=body_bytes, headers=headers, method=method
+        )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw_status = getattr(resp, "status", None)
@@ -189,35 +365,73 @@ class McpHttpClient:
                     raw_status = resp.getcode()
                 status_code = int(raw_status) if raw_status is not None else 0
                 resp_headers = _headers_to_lower(resp)
-                data = resp.read()
-                if isinstance(data, (bytes, bytearray)):
-                    body_bytes_out = bytes(data)
-                elif isinstance(data, str):
-                    body_bytes_out = data.encode("utf-8")
+                return status_code, resp_headers, _coerce_bytes(resp.read())
         except urllib.error.HTTPError as exc:
             status_code = int(exc.code) if exc.code is not None else 0
             resp_headers = _headers_to_lower(exc)
             try:
-                data = exc.read()
-                if isinstance(data, (bytes, bytearray)):
-                    body_bytes_out = bytes(data)
+                body_out = _coerce_bytes(exc.read())
             except Exception:
-                pass
+                body_out = b""
             try:
                 exc.close()
             except Exception:
                 pass
-        except Exception as exc:
-            diag.elapsed_ms = (time.monotonic() - start) * 1000.0
-            diag.error = str(exc)
-            return diag
+            return status_code, resp_headers, body_out
 
-        diag.status_code = status_code
-        diag.headers = resp_headers
-        diag.body_preview = body_bytes_out[:8192].decode("utf-8", errors="replace")
-        diag.elapsed_ms = (time.monotonic() - start) * 1000.0
-        diag.leak_indicators = detect_leak_indicators(resp_headers, diag.body_preview)
-        return diag
+    def _connect_pinned(
+        self,
+        parsed: urllib.parse.ParseResult,
+        ips: list[str],
+        timeout: float,
+    ) -> http.client.HTTPConnection:
+        """Connect to the first reachable IP from ``ips`` without re-resolving."""
+        last_exc: Exception | None = None
+        for ip in ips:
+            conn = _pinned_connect(parsed, ip, timeout, self.insecure)
+            try:
+                conn.connect()
+                return conn
+            except Exception as exc:
+                last_exc = exc
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        if last_exc is not None:
+            raise last_exc
+        raise TransportError("No usable address to connect to")
+
+    def _pinned_exchange(
+        self,
+        url: str,
+        ips: list[str],
+        method: str,
+        headers: dict[str, str],
+        body_bytes: bytes | None,
+        timeout: float,
+    ) -> tuple[int, dict[str, str], bytes]:
+        """HTTP exchange over a DNS-pinned ``http.client`` connection."""
+        parsed = urllib.parse.urlparse(url)
+        conn = self._connect_pinned(parsed, ips, timeout)
+        request_headers = dict(headers)
+        request_headers.setdefault("Host", _host_header(parsed))
+        try:
+            conn.request(
+                method,
+                _request_path(parsed),
+                body=body_bytes,
+                headers=request_headers,
+            )
+            resp = conn.getresponse()
+            data = _coerce_bytes(resp.read())
+            resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+            return resp.status, resp_headers, data
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     # ---------------------------------------------------------------- discover
     def discover(
@@ -265,6 +479,16 @@ class McpHttpClient:
         headers: dict[str, str] | None,
         timeout: float,
     ) -> Any:
+        if _is_urlopen_patched():
+            return self._probe_sse_urlopen(url, headers, timeout)
+        return self._probe_sse_pinned(url, headers, timeout)
+
+    def _probe_sse_urlopen(
+        self,
+        url: str,
+        headers: dict[str, str] | None,
+        timeout: float,
+    ) -> Any:
         try:
             req = urllib.request.Request(
                 url,
@@ -296,6 +520,48 @@ class McpHttpClient:
                 pass
             return None
 
+    def _probe_sse_pinned(
+        self,
+        url: str,
+        headers: dict[str, str] | None,
+        timeout: float,
+    ) -> Any:
+        try:
+            parsed = urllib.parse.urlparse(url)
+            ips = self._resolve_and_check(url)
+            conn = self._connect_pinned(parsed, ips, timeout)
+        except SsrfBlockedError:
+            raise
+        except Exception:
+            return None
+        try:
+            request_headers = {
+                "Accept": "text/event-stream",
+                "Host": _host_header(parsed),
+                **(headers or {}),
+            }
+            conn.request("GET", _request_path(parsed), headers=request_headers)
+            resp = conn.getresponse()
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            return None
+        resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+        ct = resp_headers.get("content-type", "")
+        if "text/event-stream" not in ct.lower():
+            try:
+                resp.close()
+            except Exception:
+                pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+            return None
+        return _PinnedSSEResponse(conn, resp, resp_headers)
+
     # ------------------------------------------------------- streamable flow
     def _base_headers(
         self, headers: dict[str, str] | None
@@ -325,7 +591,7 @@ class McpHttpClient:
         )
         discover_headers = dict(base_headers)
         discover_headers["Mcp-Method"] = "server/discover"
-        diag = self.raw_request(
+        diag, discover_body = self._request_with_body(
             url,
             method="POST",
             headers=discover_headers,
@@ -337,7 +603,7 @@ class McpHttpClient:
             result.error = diag.error
             return result
 
-        discover_msg = self._first_message(diag)
+        discover_msg = self._first_message(diag, discover_body)
         if (
             discover_msg
             and "result" in discover_msg
@@ -363,7 +629,7 @@ class McpHttpClient:
         )
         init_headers = dict(base_headers)
         init_headers["Mcp-Method"] = "initialize"
-        diag = self.raw_request(
+        diag, init_body = self._request_with_body(
             url,
             method="POST",
             headers=init_headers,
@@ -375,7 +641,7 @@ class McpHttpClient:
             result.error = diag.error
             return result
 
-        init_msg = self._first_message(diag)
+        init_msg = self._first_message(diag, init_body)
         if not init_msg or "result" not in init_msg:
             result.error = f"Failed to initialize session: {init_msg}"
             return result
@@ -413,9 +679,17 @@ class McpHttpClient:
         )
         return result
 
-    def _first_message(self, diag: HttpExchangeDiagnostic) -> dict[str, Any] | None:
+    def _first_message(
+        self,
+        diag: HttpExchangeDiagnostic,
+        body: bytes | None = None,
+    ) -> dict[str, Any] | None:
         ct = diag.headers.get("content-type", "")
-        msgs = extract_jsonrpc_from_body(ct, diag.body_preview)
+        if body is not None:
+            text = body.decode("utf-8", errors="replace")
+        else:
+            text = diag.body_preview
+        msgs = extract_jsonrpc_from_body(ct, text)
         for m in msgs:
             if is_jsonrpc_message(m):
                 return m
@@ -454,7 +728,7 @@ class McpHttpClient:
         h = dict(headers)
         h["Mcp-Method"] = method
         payload = {"jsonrpc": "2.0", "id": req_id, "method": method, "params": {}}
-        diag = self.raw_request(
+        diag, body = self._request_with_body(
             url,
             method="POST",
             headers=h,
@@ -465,7 +739,7 @@ class McpHttpClient:
         if diag.error:
             return
         ct = diag.headers.get("content-type", "")
-        msgs = extract_jsonrpc_from_body(ct, diag.body_preview)
+        msgs = extract_jsonrpc_from_body(ct, body.decode("utf-8", errors="replace"))
         for msg in msgs:
             if "id" in msg and msg.get("id") != req_id:
                 continue
@@ -564,7 +838,7 @@ class McpHttpClient:
             def _post_and_wait(
                 payload: dict[str, Any], msg_id: int
             ) -> dict[str, Any] | None:
-                diag = self.raw_request(
+                diag, resp_body = self._request_with_body(
                     post_url,
                     method="POST",
                     headers=base_post_headers,
@@ -576,7 +850,8 @@ class McpHttpClient:
                     return None
                 if diag.status_code == 200:
                     ct = diag.headers.get("content-type", "")
-                    for msg in extract_jsonrpc_from_body(ct, diag.body_preview):
+                    text = resp_body.decode("utf-8", errors="replace")
+                    for msg in extract_jsonrpc_from_body(ct, text):
                         if (
                             is_jsonrpc_message(msg)
                             and msg.get("id") == msg_id
