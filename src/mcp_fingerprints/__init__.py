@@ -44,7 +44,7 @@ from mcp_fingerprints.sanitizer import (
 from mcp_fingerprints.sbom_exporter import CycloneDXExporter, SBOMFormat
 from mcp_fingerprints.snapshot_diff import InventorySnapshot, compare_snapshots
 
-__version__ = "1.6.14"
+__version__ = "1.7.0"
 
 from mcp_fingerprints.prober import McpProber, ProbeReport
 
