@@ -81,6 +81,13 @@ class McpHttpClient:
         client_name: str = "mcp-fingerprints",
         default_headers: dict[str, str] | None = None,
     ) -> None:
+        """Configure an HTTP client.
+
+        ``allow_private_ips`` permits targets resolving to private or
+        link-local addresses (loopback is always allowed). ``insecure`` is
+        reserved for future TLS-policy overrides. ``default_headers`` are
+        merged into every outgoing request.
+        """
         self.allow_private_ips = allow_private_ips
         self.insecure = insecure
         self.client_name = client_name
@@ -111,10 +118,18 @@ class McpHttpClient:
         return chosen
 
     def _is_ip_allowed(self, ip_str: str) -> bool:
+        """Return True if ``ip_str`` may be contacted under the SSRF policy.
+
+        IPv4-mapped IPv6 addresses (``::ffff:a.b.c.d``) are evaluated against
+        the mapped IPv4 address so that ``::ffff:127.0.0.1`` is treated as
+        loopback and ``::ffff:10.0.0.1`` as non-global.
+        """
         try:
             ip = ipaddress.ip_address(ip_str)
         except ValueError:
             return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
         if ip.is_loopback:
             return True
         if self.allow_private_ips:
@@ -131,6 +146,12 @@ class McpHttpClient:
         body: bytes | str | dict[str, Any] | None = None,
         timeout: float = 10.0,
     ) -> HttpExchangeDiagnostic:
+        """Perform a single HTTP exchange and capture diagnostic metadata.
+
+        HTTP 4xx/5xx responses are returned as diagnostics (status code, body
+        preview, leak indicators) rather than raised. Raises
+        :class:`SsrfBlockedError` when the URL resolves to a disallowed IP.
+        """
         diag = HttpExchangeDiagnostic()
         try:
             diag.resolved_ip = self._resolve_and_check(url)
@@ -207,6 +228,16 @@ class McpHttpClient:
         timeout: float = 10.0,
         probe_unadvertised: bool = False,
     ) -> DiscoveryResult:
+        """Run the MCP discovery handshake against ``url``.
+
+        Probes for legacy SSE first (GET with ``Accept: text/event-stream``),
+        then falls back to Streamable HTTP: stateless ``server/discover`` for
+        2026+ servers, or ``initialize`` + ``notifications/initialized`` for
+        older servers. Capability-gated: ``prompts/list`` and
+        ``resources/list`` are only queried when advertised in the negotiated
+        capabilities, unless ``probe_unadvertised`` is True. Raises
+        :class:`SsrfBlockedError` for disallowed targets.
+        """
         try:
             self._resolve_and_check(url)
         except SsrfBlockedError:
@@ -658,6 +689,7 @@ class AsyncMcpHttpClient:
     """Async wrapper around :class:`McpHttpClient` (executor-backed)."""
 
     def __init__(self, **kwargs: Any) -> None:
+        """Forward keyword arguments to :class:`McpHttpClient`."""
         self._sync = McpHttpClient(**kwargs)
 
     async def discover(
@@ -668,6 +700,7 @@ class AsyncMcpHttpClient:
         timeout: float = 10.0,
         probe_unadvertised: bool = False,
     ) -> DiscoveryResult:
+        """Async variant of :meth:`McpHttpClient.discover`."""
         return await asyncio.to_thread(
             self._sync.discover,
             url,
@@ -685,6 +718,7 @@ class AsyncMcpHttpClient:
         body: bytes | str | dict[str, Any] | None = None,
         timeout: float = 10.0,
     ) -> HttpExchangeDiagnostic:
+        """Async variant of :meth:`McpHttpClient.raw_request`."""
         return await asyncio.to_thread(
             self._sync.raw_request,
             url,
