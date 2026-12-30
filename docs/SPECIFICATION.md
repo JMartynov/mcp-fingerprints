@@ -458,3 +458,16 @@ probe_report = identifier.prober.probe(target=["uvx", "mcp-server-git"])
 
 inventory = scan_local_configs()
 ```
+
+### 10.1 MCP Streamable HTTP Transport (`mcp_fingerprints.transport`)
+
+The `mcp_fingerprints.transport` module provides synchronous and asynchronous MCP Streamable HTTP clients with SSRF IP pinning, supporting modern streamable HTTP (`2025-03-26`, `2025-11-25`), stateless `server/discover` (`2026-07-28`), and legacy SSE transports.
+
+* **Public API**:
+  * `McpHttpClient(allow_private_ips=False, ...)` – synchronous client with `.discover(url, timeout=..., probe_unadvertised=False)` and `.raw_request(url, method=..., body=...)`.
+  * `AsyncMcpHttpClient(...)` – async wrapper with `async def discover(url, ...)` and `async def raw_request(url, ...)`.
+  * `DiscoveryResult` – `protocol_version`, `server_info`, `capabilities`, `tools`, `prompts`, `resources`, `transport`, `session_id`, `diagnostics`, `error`.
+  * `HttpExchangeDiagnostic` – `status_code`, `headers`, `body_preview`, `elapsed_ms`, `leak_indicators`, `error`, `resolved_ip`.
+  * `TransportConfig`, `TransportError`, `SsrfBlockedError`.
+* **SSRF IP Pinning**: DNS is resolved before connection; private, loopback, link-local, and reserved IPs are rejected by default with `SsrfBlockedError`. The validated IP is pinned on the underlying TCP/TLS socket connection (TLS SNI preserved) to prevent DNS-rebinding TOCTOU.
+* **Private Targets**: Set `allow_private_ips=True` on `McpHttpClient`, `AsyncMcpHttpClient`, or `TransportConfig` to explicitly allow private/loopback targets (e.g., local development servers).

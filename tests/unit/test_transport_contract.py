@@ -474,10 +474,9 @@ def test_protocol_versions_and_sse_over_post(
 
 
 def test_capabilities_gated_discover(mock_jetty_factory: Any) -> None:
-    from mcp_fingerprints.transport import DiscoveryResult, McpHttpClient
-
     from mcp_fingerprints.detector import detect_mcp_http
     from mcp_fingerprints.prober import McpHttpProber
+    from mcp_fingerprints.transport import DiscoveryResult, McpHttpClient
 
     gated_jetty = mock_jetty_factory(
         _gated_handler({"tools": {}}, slow_forbidden=True)

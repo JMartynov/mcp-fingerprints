@@ -300,6 +300,30 @@ print(f"Found {len(inventory.servers)} active MCP servers on this workstation.")
 inventory = scan_config_file("~/.claude.json")
 ```
 
+### MCP Streamable HTTP Transport (`mcp_fingerprints.transport`)
+
+Synchronous and asynchronous MCP Streamable HTTP clients with SSRF IP pinning, supporting modern streamable HTTP (`2025-03-26`, `2025-11-25`), stateless `server/discover` (`2026-07-28`), and legacy SSE transports.
+
+* **`McpHttpClient(allow_private_ips=False, ...)`** – synchronous client with `.discover(url, timeout=..., probe_unadvertised=False)` and `.raw_request(url, method=..., body=...)`.
+* **`AsyncMcpHttpClient(...)`** – async wrapper exposing `async def discover(url, ...)` and `async def raw_request(url, ...)`.
+* **`DiscoveryResult`** – `protocol_version`, `server_info`, `capabilities`, `tools`, `prompts`, `resources`, `transport`, `session_id`, `diagnostics`, `error`.
+* **`HttpExchangeDiagnostic`** – `status_code`, `headers`, `body_preview`, `elapsed_ms`, `leak_indicators`, `error`, `resolved_ip`.
+* **`TransportConfig`, `TransportError`, `SsrfBlockedError`** – configuration dataclass and error hierarchy.
+* **SSRF IP pinning** – DNS is resolved up front; private, loopback, link-local, and reserved IPs are rejected by default (`SsrfBlockedError`), and the validated IP is pinned on the underlying TCP/TLS socket connection (SNI preserved) to prevent DNS-rebinding TOCTOU.
+* **`allow_private_ips`** – pass `allow_private_ips=True` on `McpHttpClient`, `AsyncMcpHttpClient`, or `TransportConfig` to explicitly allow private/loopback targets (e.g., local dev servers).
+
+```python
+from mcp_fingerprints.transport import McpHttpClient
+
+client = McpHttpClient()
+result = client.discover("https://mcp.example.com/mcp", timeout=5.0)
+print(result.protocol_version, [t["name"] for t in result.tools])
+
+# Explicitly allow a local dev server (loopback/private IPs blocked by default)
+local = McpHttpClient(allow_private_ips=True)
+local.discover("http://127.0.0.1:8000/mcp", timeout=2.0)
+```
+
 ## Enriched Tool Parameter Schemas & Protocol Annotations
 
 MCP Fingerprints extracts rich parameter schemas and runtime protocol hints directly from server source ASTs:
