@@ -152,7 +152,10 @@ def test_benign_version_bump():
 
 
 @patch("urllib.request.urlopen")
-def test_dispatch_drift_webhook(mock_urlopen):
+def test_dispatch_drift_webhook(mock_urlopen, monkeypatch):
+    for env_var in ("DRIFT_WEBHOOK_URL", "WEBHOOK_URL", "SLACK_WEBHOOK_URL"):
+        monkeypatch.delenv(env_var, raising=False)
+
     mock_resp = MagicMock()
     mock_resp.status = 200
     mock_resp.__enter__.return_value = mock_resp

@@ -98,13 +98,14 @@ def compute_capability_similarity(
     j_prompts = jaccard_similarity(set(observed_prompts), known_prompts)
     j_resources = jaccard_similarity(set(observed_resources), known_resources)
 
-    # If neither observed nor known has prompts/resources, neutral 1.0
+    # If neither observed nor known declares any prompts/resources there is
+    # no capability signal at all: return 0.0 (never claim a perfect match).
     if (
         not observed_prompts
         and not known_prompts
         and not observed_resources
         and not known_resources
     ):
-        return 1.0
+        return 0.0
 
     return 0.5 * j_prompts + 0.5 * j_resources

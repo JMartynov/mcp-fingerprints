@@ -251,8 +251,26 @@ class FingerprintMatcher:
                     known_version=ver_sig,
                 )
 
-                # Composite score: 70% topology + 30% capabilities
-                composite_score = 0.7 * topo_score + 0.3 * cap_score
+                known_has_caps = bool(
+                    getattr(ver_sig, "prompt_signatures", ())
+                ) or bool(getattr(ver_sig, "resource_signatures", ()))
+                observed_has_caps = bool(observed_prompt_names) or bool(
+                    observed_resource_uris
+                )
+
+                # Composite score: 70% topology + 30% capabilities. When
+                # neither side declares any prompts/resources there is no
+                # capability signal, so topology alone drives the score.
+                if not observed_has_caps and not known_has_caps:
+                    composite_score = topo_score
+                    match_layer = "LAYER_2_TOPOLOGY"
+                else:
+                    composite_score = 0.7 * topo_score + 0.3 * cap_score
+                    match_layer = (
+                        "LAYER_2_TOPOLOGY"
+                        if topo_score >= cap_score
+                        else "LAYER_3_CAPABILITY"
+                    )
 
                 if composite_score > highest_score:
                     highest_score = composite_score
@@ -286,9 +304,7 @@ class FingerprintMatcher:
                         purl=pkg_spec.purl,
                         matched_version=ver_sig.version,
                         confidence_score=composite_score,
-                        match_layer="LAYER_2_TOPOLOGY"
-                        if topo_score >= cap_score
-                        else "LAYER_3_CAPABILITY",
+                        match_layer=match_layer,
                         layer1_exact_match=False,
                         layer2_topology_score=topo_score,
                         layer3_capability_score=cap_score,
