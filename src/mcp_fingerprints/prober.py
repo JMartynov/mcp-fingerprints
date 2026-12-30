@@ -8,12 +8,9 @@ import queue
 import subprocess
 import threading
 import time
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
 
 from packaging.version import parse as parse_version
 
@@ -565,176 +562,28 @@ class McpHttpProber:
         allow_pure_moves: bool = False,
     ) -> ProbeReport:
         """Connect to HTTP endpoint, conduct MCP handshake, and query capabilities."""
-        req_headers = {
-            "Content-Type": "application/json", 
-            "MCP-Protocol-Version": LATEST_PROTOCOL_VERSION
-        }
-        if headers:
-            req_headers.update(headers)
+        from mcp_fingerprints.transport import McpHttpClient
 
-        tools, prompts, resources = [], [], []
-        
-        # Determine if SSE or Streamable POST
-        # We try a POST first. If it responds with JSON, it's streamable HTTP.
-        # If it returns 404/405 or requires GET, we try SSE.
-        
-        is_sse = False
-        post_url = url
-        sse_response = None
-        sse_queue = queue.Queue()
-        stop_event = threading.Event()
-        
-        # Try SSE handshake
+        client = McpHttpClient()
         try:
-            req = urllib.request.Request(url, headers={"Accept": "text/event-stream", **(headers or {})})
-            resp = urllib.request.urlopen(req, timeout=timeout)
-            if "text/event-stream" in resp.getheader("Content-Type", ""):
-                is_sse = True
-                sse_response = resp
-            else:
-                resp.close()
-        except (URLError, HTTPError):
-            pass
-            
-        def sse_reader():
-            try:
-                for line in sse_response:
-                    if stop_event.is_set():
-                        break
-                    line_str = line.decode("utf-8").strip()
-                    if line_str.startswith("data: "):
-                        data_str = line_str[6:]
-                        # Might be an endpoint event or jsonrpc response
-                        if data_str.startswith("{"):
-                            try:
-                                data = json.loads(data_str)
-                                sse_queue.put(data)
-                            except json.JSONDecodeError:
-                                pass
-                        else:
-                            # Usually endpoint URI comes directly in data for endpoint event
-                            sse_queue.put({"endpoint": data_str})
-            except Exception:
-                pass
-                
-        def send_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any] | None:
-            req_data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(endpoint, data=req_data, headers=req_headers, method="POST")
-            try:
-                with urllib.request.urlopen(req, timeout=timeout) as response:
-                    resp_data = response.read().decode("utf-8")
-                    if not is_sse:
-                        return json.loads(resp_data)
-                    return None
-            except (URLError, HTTPError, json.JSONDecodeError):
-                return None
-                
-        def get_response(msg_id: int, wait_timeout: float = 5.0) -> dict[str, Any] | None:
-            if not is_sse:
-                return None # Should be handled synchronously
-            start = time.time()
-            while time.time() - start < wait_timeout:
-                try:
-                    msg = sse_queue.get(timeout=0.1)
-                    if msg.get("id") == msg_id:
-                        return msg
-                    sse_queue.put(msg) # Put back if not matched
-                except queue.Empty:
-                    pass
-            return None
-
-        try:
-            if is_sse:
-                reader_thread = threading.Thread(target=sse_reader, daemon=True)
-                reader_thread.start()
-                # Wait for endpoint
-                start_wait = time.time()
-                while time.time() - start_wait < timeout:
-                    try:
-                        msg = sse_queue.get(timeout=0.1)
-                        if "endpoint" in msg:
-                            endpoint_path = msg["endpoint"]
-                            if endpoint_path.startswith("http"):
-                                post_url = endpoint_path
-                            else:
-                                parsed_url = urllib.parse.urlparse(url)
-                                # resolve relative to base
-                                if endpoint_path.startswith("/"):
-                                    post_url = f"{parsed_url.scheme}://{parsed_url.netloc}{endpoint_path}"
-                                else:
-                                    post_url = f"{url.rstrip('/')}/{endpoint_path}"
-                            break
-                        sse_queue.put(msg)
-                    except queue.Empty:
-                        pass
-                        
-            # 1. Discover
-            discover_req = build_discover_request(req_id=1, client_name="mcp-fingerprints-prober")
-            
-            handshake_resp = send_post(post_url, discover_req)
-            if is_sse and not handshake_resp:
-                 handshake_resp = get_response(1, wait_timeout=timeout)
-
-            negotiated_version = None
-            if handshake_resp and is_discover_unsupported_error(handshake_resp):
-                init_req = build_initialize_request(req_id=2, protocol_version=INTERMEDIATE_PROTOCOL_VERSION, client_name="mcp-fingerprints-prober")
-                handshake_resp = send_post(post_url, init_req)
-                if is_sse and not handshake_resp:
-                    handshake_resp = get_response(2, wait_timeout=timeout)
-                if not handshake_resp or "result" not in handshake_resp:
-                    return ProbeReport(
-                        server_command=[url],
-                        connection_successful=False,
-                        error=f"Failed to receive valid initialize response via HTTP. Response: {handshake_resp}",
-                    )
-                negotiated_version = handshake_resp["result"].get("protocolVersion", LEGACY_PROTOCOL_VERSION)
-                notif = {"jsonrpc": "2.0", "method": "notifications/initialized"}
-                send_post(post_url, notif)
-            elif handshake_resp and "result" in handshake_resp:
-                negotiated_version = handshake_resp["result"].get("protocolVersion", LATEST_PROTOCOL_VERSION)
-                notif = {"jsonrpc": "2.0", "method": "notifications/initialized"}
-                send_post(post_url, notif)
-            else:
-                return ProbeReport(
-                    server_command=[url],
-                    connection_successful=False,
-                    error=f"Failed to receive valid handshake response via HTTP. Response: {handshake_resp}",
-                )
-
-            # 2. Query tools
-            tools_req = {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}}
-            tools_resp = send_post(post_url, tools_req)
-            if is_sse:
-                tools_resp = get_response(3, timeout)
-            if tools_resp:
-                tools = tools_resp.get("result", {}).get("tools", [])
-
-            # 4. Query prompts
-            prompts_req = {"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": {}}
-            prompts_resp = send_post(post_url, prompts_req)
-            if is_sse:
-                prompts_resp = get_response(4, timeout)
-            if prompts_resp:
-                prompts = prompts_resp.get("result", {}).get("prompts", [])
-
-            # 5. Query resources
-            res_req = {"jsonrpc": "2.0", "id": 5, "method": "resources/list", "params": {}}
-            res_resp = send_post(post_url, res_req)
-            if is_sse:
-                 res_resp = get_response(5, timeout)
-            if res_resp:
-                resources = res_resp.get("result", {}).get("resources", [])
-
+            discovery = client.discover(url, headers=headers, timeout=timeout)
         except Exception as exc:
             return ProbeReport(
                 server_command=[url],
                 connection_successful=False,
                 error=str(exc),
             )
-        finally:
-            stop_event.set()
-            if sse_response:
-                sse_response.close()
+
+        if discovery.error:
+            return ProbeReport(
+                server_command=[url],
+                connection_successful=False,
+                error=discovery.error,
+            )
+
+        tools = discovery.tools
+        prompts = discovery.prompts
+        resources = discovery.resources
 
         match_result = self.matcher.match(
             tools=tools,
@@ -765,7 +614,7 @@ class McpHttpProber:
             prompts_observed=prompts,
             resources_observed=resources,
             match_result=match_result,
-            protocol_version=negotiated_version,
+            protocol_version=discovery.protocol_version,
             **connect_state,
         )
         if report.lockfile_status == "TRUNCATION_EXCEEDED":
