@@ -307,8 +307,15 @@ class FingerprintMatcher:
             overlap_ratio = (
                 (best_matched_count / total_observed) if total_observed else 0.0
             )
-            overlap_gate_ok = best_matched_count >= 2 and (
-                overlap_ratio >= 0.4 or best_jaccard >= 0.35
+            single_tool_match = (
+                total_observed == 1
+                and best_matched_count == 1
+                and best_jaccard >= 1.0
+                and not best_match.missing_expected_tools
+            )
+            overlap_gate_ok = single_tool_match or (
+                best_matched_count >= 2
+                and (overlap_ratio >= 0.4 or best_jaccard >= 0.35)
             )
             if (
                 overlap_gate_ok
@@ -323,7 +330,7 @@ class FingerprintMatcher:
             return FingerprintMatchResult(
                 matched=False,
                 confidence_score=highest_score,
-                match_layer="NO_CONFIDENT_MATCH",
+                match_layer="NONE",
                 total_observed_tools=total_observed,
                 unmatched_observed_tools=observed_tool_names,
             )
@@ -331,7 +338,7 @@ class FingerprintMatcher:
         return FingerprintMatchResult(
             matched=False,
             confidence_score=highest_score,
-            match_layer="NO_CONFIDENT_MATCH",
+            match_layer="NONE",
             total_observed_tools=total_observed,
             unmatched_observed_tools=observed_tool_names,
         )

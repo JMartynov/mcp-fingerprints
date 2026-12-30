@@ -95,16 +95,16 @@ def compute_capability_similarity(
     known_prompts = {p.name for p in known_version.prompt_signatures}
     known_resources = {r.uri_template for r in known_version.resource_signatures}
 
-    def _capability_component(
-        observed: tuple[str, ...], known: set[str]
-    ) -> float:
-        # Missing on both sides carries no capability signal and must never be
-        # inflated to a perfect (1.0) match.
-        if not observed and not known:
-            return 0.0
-        return jaccard_similarity(set(observed), known)
+    j_prompts = jaccard_similarity(set(observed_prompts), known_prompts)
+    j_resources = jaccard_similarity(set(observed_resources), known_resources)
 
-    j_prompts = _capability_component(observed_prompts, known_prompts)
-    j_resources = _capability_component(observed_resources, known_resources)
+    # If neither observed nor known has prompts/resources, neutral 1.0
+    if (
+        not observed_prompts
+        and not known_prompts
+        and not observed_resources
+        and not known_resources
+    ):
+        return 1.0
 
     return 0.5 * j_prompts + 0.5 * j_resources
