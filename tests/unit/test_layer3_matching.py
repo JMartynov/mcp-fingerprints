@@ -8,7 +8,7 @@ These tests lock two behaviors required by the contract:
    overlap gate (``matched_tool_count / len(observed_tools) >= 0.4`` OR
    ``jaccard >= 0.35``) for a confident match. Partial overlap that fails the
    gate yields ``matched=False`` with ``match_layer="AMBIGUOUS_PARTIAL"``; zero
-   overlap yields ``matched=False`` with ``match_layer="NO_CONFIDENT_MATCH"``.
+   overlap yields ``matched=False`` with ``match_layer="NONE"``.
 """
 
 from __future__ import annotations
@@ -217,11 +217,11 @@ def test_layer3_thresholds_and_studio3t_passport() -> None:
     assert partial_result.match_layer == "AMBIGUOUS_PARTIAL"
 
     # ------------------------------------------------------------------
-    # Subcase (b): zero overlap -> NO_CONFIDENT_MATCH
+    # Subcase (b): zero overlap -> NONE
     # ------------------------------------------------------------------
     zero_result = klanex_matcher.match(tools=DUMMY_TOOLS)
     assert zero_result.matched is False
-    assert zero_result.match_layer == "NO_CONFIDENT_MATCH"
+    assert zero_result.match_layer == "NONE"
 
     # ------------------------------------------------------------------
     # Subcase (c): paired benign control -> klanex's own tools match
