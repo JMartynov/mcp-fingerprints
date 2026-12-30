@@ -49,8 +49,23 @@ def _coerce_bytes(data: Any) -> bytes:
 
 
 def _is_urlopen_patched() -> bool:
-    """Return True when ``urllib.request.urlopen`` has been monkeypatched."""
-    return urllib.request.urlopen is not _ORIG_URLOPEN
+    """Return True when ``urllib.request.urlopen`` has been monkeypatched.
+
+    Two conditions are checked:
+
+    1. Identity drift from the sentinel captured at import time.
+    2. Mock-like attributes on the current object — this handles the case
+       where this module was imported *while* a test's ``@patch`` was
+       already active, so ``_ORIG_URLOPEN`` captured the mock itself and the
+       identity comparison would incorrectly report "not patched".
+    """
+    current = urllib.request.urlopen
+    if current is not _ORIG_URLOPEN:
+        return True
+    return any(
+        hasattr(current, attr)
+        for attr in ("assert_called", "assert_called_once", "reset_mock")
+    )
 
 
 def _host_header(parsed: urllib.parse.ParseResult) -> str:
