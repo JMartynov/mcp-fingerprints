@@ -46,6 +46,7 @@ A deterministic SHA-256 digest computed across all tools exposed by an MCP serve
 - **Layer 1 (Exact Cryptographic Match)**: $O(1)$ lookup matching the client's observed runtime toolset hash directly against known passports.
 - **Layer 2 (Topological & Signature Similarity)**: Jaccard and structural similarity metrics identifying renamed servers or version-drift mutations ($0.0 \le S \le 1.0$).
 - **Layer 3 (Name/PURL/Alias Disambiguation)**: Fast token and prefix resolution across npm scopes, PyPI distribution names, and Smithery qualified identifiers.
+- **Layer 3 Ambiguity & Coverage Gate**: Partial/ambiguous overlaps below the confidence gate (`matched_tool_count >= 2`; overlap ratio `>= 0.4` or Jaccard `>= 0.35`) yield `AMBIGUOUS_PARTIAL`; zero overlap yields `NONE`. The `Studio3T` (`studio3t-mcp`) passport matches its 10 tools.
 
 ---
 

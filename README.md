@@ -26,7 +26,7 @@ An open-source, automated database and knowledge base of **Model Context Protoco
 * **Open Catalog & Client Exporters**: Serving enriched structural web catalogs with interactive parameter schema inspectors and 1-click config generators.
 
 ## Key Features
-- **6,554 Indexed Passports (6,784 validated entries; 6,749 compiled in `passports.json.gz`)**: Cross-indexed across npm, PyPI, Crates.io, Maven Central, Docker Hub, GitHub polyglot registries, the Official MCP Registry v0.1, and `docker/mcp-registry`.
+- **6,556 Indexed Passports (6,785 validated entries; 6,750 compiled in `passports.json.gz`)**: Cross-indexed across npm, PyPI, Crates.io, Maven Central, Docker Hub, GitHub polyglot registries, the Official MCP Registry v0.1, and `docker/mcp-registry`.
 - **Automated Invariant Verification Suite (780+ Passing Tests)**: 5 core invariant pillars verified across subprocess sandboxing, JSON-RPC protocol conformance, canonical SHA-256 order-invariance, tri-layer metric boundaries, lossless configuration patching, supply-chain drift detection, and polyglot AST/OpenAPI parsing ([`docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md`](docs/reports/WORKFLOW_INVARIANTS_AND_CODE_AUDIT_REPORT.md)).
 - **Empirical Ecosystem Research Audit**: Comprehensive empirical audit of 1,000 real MCP servers across 5 representative groups (Rust, Go, JVM/.NET, Regional/International, Monorepos/Containers) cataloging systemic blind spots and remedies ([`docs/research/master_mcp_ecosystem_audit_report.md`](docs/research/master_mcp_ecosystem_audit_report.md)).
 - **Industry Benchmark & Registry Gap Analysis**: Comparative evaluation against parallel MCP registries, catalogs, discovery engines, and schema indexers (Smithery, PulseMCP, Official MCP Registry, Glama, Docker MCP Catalog) focusing on structural classification and cataloging features ([`docs/reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md`](docs/reports/ECOSYSTEM_BENCHMARK_AND_GAP_ANALYSIS_REPORT.md)).
@@ -362,6 +362,7 @@ flowchart TD
   - **Layer 1 Exact Cryptographic Matching**: $O(1)$ lookup matching runtime toolset hashes directly against passport catalogs with confidence 1.0 in $< 0.05\text{ms}$.
   - **Layer 2 Topological Jaccard Metric Bounds**: Set-theoretic distance metrics strictly bounded in $[0.0, 1.0]$ across property keys, required parameters, and types with adaptive matching thresholds ($> 0.65$).
   - **Layer 3 Composite Capability Matching**: Weighted capability scoring formula ($0.7 \cdot \text{Topology} + 0.3 \cdot \text{Capabilities}$) gracefully handling missing or partial capability sets.
+  - **Layer 3 Ambiguity & Coverage Gate**: Partial tool overlaps below the confidence gate (`matched_tool_count >= 2`; overlap ratio `>= 0.4` or Jaccard `>= 0.35`) return `AMBIGUOUS_PARTIAL`, while zero overlap returns `NONE`. The `Studio3T` (`studio3t-mcp`) passport is covered for its 10 tools.
   - **Graceful Semantic Search Fallback**: Seamless, transparent fallback from vector embeddings to lexical BM25 token matching when `fastembed` is absent or uninitialized.
   - **Scalable In-Memory Index**: In-memory multi-index scales to 2,000+ packages with sub-millisecond query latency ($< 1.8\text{ms}$) and zero collision states.
 
