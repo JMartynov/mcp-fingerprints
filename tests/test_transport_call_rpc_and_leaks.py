@@ -449,3 +449,62 @@ def test_ac_127_4_benign_control(
     assert discovery.error is None
     assert discovery.protocol_version == "2025-06-18"
     assert discovery.findings == []
+
+
+def test_json_serialized_java_stacktrace_array_leak(
+    mock_server_factory: Any,
+) -> None:
+    from mcp_fingerprints.transport import McpHttpClient
+    from mcp_fingerprints.transport.protocol import detect_leak_indicators
+
+    payload = json.dumps(
+        {
+            "error": "Bad Request",
+            "stackTrace": [
+                {
+                    "className": "com.studio3t.SingleSessionFilter",
+                    "methodName": "doFilter",
+                    "fileName": "SingleSessionFilter.java",
+                    "lineNumber": 42,
+                }
+            ],
+        }
+    )
+    indicators = detect_leak_indicators(
+        {"content-type": "application/json"}, payload
+    )
+    assert "java-stacktrace" in indicators
+
+    srv = mock_server_factory(
+        _behavior(
+            400,
+            {"Content-Type": "application/json"},
+            payload.encode("utf-8"),
+        )
+    )
+    diag = McpHttpClient().raw_request(
+        srv.url, method="POST", body=b"{}"
+    )
+    assert diag.status_code == 400
+    _assert_leak(diag.findings)
+
+    benign_payload = json.dumps(
+        {"error": "bad request", "message": "missing session"}
+    )
+    benign_indicators = detect_leak_indicators(
+        {"content-type": "application/json"}, benign_payload
+    )
+    assert "java-stacktrace" not in benign_indicators
+
+    benign_srv = mock_server_factory(
+        _behavior(
+            400,
+            {"Content-Type": "application/json"},
+            benign_payload.encode("utf-8"),
+        )
+    )
+    benign_diag = McpHttpClient().raw_request(
+        benign_srv.url, method="POST", body=b"{}"
+    )
+    assert benign_diag.status_code == 400
+    assert _stack_trace_findings(benign_diag.findings) == []
