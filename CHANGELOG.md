@@ -2,6 +2,13 @@
 
 All notable changes to the `mcp-fingerprints` project will be documented in this file.
 
+## [1.7.1] - 2026-12-31
+
+### Added
+- **Transport `call_rpc` & HTTP Stack Trace Leak Detection (`TASK-127`)**:
+  - Added `call_rpc` JSON-RPC helper to the transport layer with `strip_headers` and `override_host` support for header/host security probing.
+  - Added `MCP-HTTP-STACK-TRACE-LEAK` detection for unhandled stack traces exposed in HTTP transport responses.
+
 ## [1.6.13] - 2026-12-29
 
 ### Fixed
