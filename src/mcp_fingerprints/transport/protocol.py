@@ -108,6 +108,10 @@ _JAVA_EXCEPTION_RE = re.compile(
     r"\b(?:java|javax|jakarta|kotlin|scala)\.[A-Za-z0-9_.$]*(?:Exception|Error)\b"
 )
 _NODE_STACK_RE = re.compile(r"\bat\s+[\w.$]+\s+\([^)]+:\d+:\d+\)")
+_JAVA_JSON_STACKTRACE_RE = re.compile(
+    r'"stackTrace"\s*:\s*\[[^\]]*?'
+    r'(?:"className"|"methodName"|"fileName")\s*:'
+)
 
 
 _STACK_TRACE_INDICATOR_PREFIXES = (
@@ -165,7 +169,7 @@ def detect_leak_indicators(headers: dict[str, str], body: str) -> list[str]:
             indicators.append("python-traceback")
         if _PY_TRACEBACK_FILE_RE.search(body):
             indicators.append("python-traceback-file")
-        if _JAVA_STACK_RE.search(body):
+        if _JAVA_STACK_RE.search(body) or _JAVA_JSON_STACKTRACE_RE.search(body):
             indicators.append("java-stacktrace")
         if _JAVA_EXCEPTION_RE.search(body):
             indicators.append("java-exception")
