@@ -110,6 +110,49 @@ _JAVA_EXCEPTION_RE = re.compile(
 _NODE_STACK_RE = re.compile(r"\bat\s+[\w.$]+\s+\([^)]+:\d+:\d+\)")
 
 
+_STACK_TRACE_INDICATOR_PREFIXES = (
+    "python-traceback",
+    "java-stacktrace",
+    "java-exception",
+    "node-stacktrace",
+)
+
+
+def build_stack_trace_findings(
+    leak_indicators: list[str],
+    *,
+    status_code: int | None = None,
+    url: str = "",
+) -> list[dict[str, Any]]:
+    """Build leak findings for stack-trace indicators only.
+
+    Bare server banners (``header:*``) and benign JSON error responses are
+    ignored; only Python/Java/Node stack-trace indicators produce findings.
+    """
+    stack_indicators = [
+        ind
+        for ind in leak_indicators
+        if any(
+            ind.startswith(prefix)
+            for prefix in _STACK_TRACE_INDICATOR_PREFIXES
+        )
+    ]
+    if not stack_indicators:
+        return []
+    finding: dict[str, Any] = {
+        "rule_id": "MCP-HTTP-STACK-TRACE-LEAK",
+        "cwe": "CWE-209",
+        "severity": "MEDIUM",
+        "indicators": list(stack_indicators),
+        "evidence": list(stack_indicators),
+    }
+    if status_code is not None:
+        finding["status_code"] = status_code
+    if url:
+        finding["url"] = url
+    return [finding]
+
+
 def detect_leak_indicators(headers: dict[str, str], body: str) -> list[str]:
     """Detect stack traces and server banner leaks in an HTTP response."""
     indicators: list[str] = []

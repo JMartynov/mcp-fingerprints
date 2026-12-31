@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from mcp_fingerprints.protocol_validator import (
@@ -31,6 +31,7 @@ from mcp_fingerprints.transport.contract import (
     TransportError,
 )
 from mcp_fingerprints.transport.protocol import (
+    build_stack_trace_findings,
     detect_leak_indicators,
     extract_jsonrpc_from_body,
     is_jsonrpc_message,
@@ -199,6 +200,24 @@ def _content_type_from(resp: Any) -> str:
     return ""
 
 
+def _finalize_headers(
+    headers: dict[str, str],
+    strip_headers: Iterable[str] | None,
+    override_host: str | None,
+) -> dict[str, str]:
+    """Apply case-insensitive header stripping and host override."""
+    result = dict(headers)
+    if strip_headers:
+        stripped = {h.lower() for h in strip_headers}
+        result = {
+            k: v for k, v in result.items() if k.lower() not in stripped
+        }
+    if override_host is not None:
+        result = {k: v for k, v in result.items() if k.lower() != "host"}
+        result["Host"] = override_host
+    return result
+
+
 def _headers_to_lower(resp_or_exc: Any) -> dict[str, str]:
     headers = getattr(resp_or_exc, "headers", None)
     if headers is None:
@@ -231,6 +250,8 @@ class McpHttpClient:
         self.insecure = insecure
         self.client_name = client_name
         self.default_headers = dict(default_headers or {})
+        self._last_url: str | None = None
+        self._session_id: str | None = None
 
     # ------------------------------------------------------------------ SSRF
     def _resolve_and_check(self, url: str) -> list[str]:
@@ -289,6 +310,8 @@ class McpHttpClient:
         headers: dict[str, str] | None = None,
         body: bytes | str | dict[str, Any] | None = None,
         timeout: float = 10.0,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
     ) -> HttpExchangeDiagnostic:
         """Perform a single HTTP exchange and capture diagnostic metadata.
 
@@ -297,9 +320,66 @@ class McpHttpClient:
         :class:`SsrfBlockedError` when the URL resolves to a disallowed IP.
         """
         diag, _ = self._request_with_body(
-            url, method, headers=headers, body=body, timeout=timeout
+            url,
+            method,
+            headers=headers,
+            body=body,
+            timeout=timeout,
+            strip_headers=strip_headers,
+            override_host=override_host,
         )
         return diag
+
+    def call_rpc(
+        self,
+        url: str | None = None,
+        method: str = "",
+        params: dict[str, Any] | None = None,
+        *,
+        request_id: int | str | None = None,
+        headers: dict[str, str] | None = None,
+        session_id: str | None = None,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
+        timeout: float = 10.0,
+    ) -> dict[str, Any]:
+        """Send a JSON-RPC 2.0 request and capture diagnostics + findings."""
+        target = url or self._last_url
+        if not target:
+            raise TransportError(
+                "call_rpc requires a URL or a prior discover() call"
+            )
+        call_headers = self._base_headers(headers)
+        session = session_id if session_id is not None else self._session_id
+        if session:
+            call_headers["Mcp-Session-Id"] = session
+        payload = {
+            "jsonrpc": "2.0",
+            "id": request_id if request_id is not None else 1,
+            "method": method,
+            "params": params if params is not None else {},
+        }
+        diag, body = self._request_with_body(
+            target,
+            method="POST",
+            headers=call_headers,
+            body=json.dumps(payload).encode("utf-8"),
+            timeout=timeout,
+            strip_headers=strip_headers,
+            override_host=override_host,
+        )
+        response: dict[str, Any] | None = None
+        if body:
+            ct = diag.headers.get("content-type", "")
+            text = body.decode("utf-8", errors="replace")
+            msgs = extract_jsonrpc_from_body(ct, text)
+            if msgs:
+                response = msgs[0]
+        return {
+            "response": response,
+            "diagnostic": diag,
+            "findings": diag.findings,
+        }
 
     def _request_with_body(
         self,
@@ -309,6 +389,8 @@ class McpHttpClient:
         headers: dict[str, str] | None = None,
         body: bytes | str | dict[str, Any] | None = None,
         timeout: float = 10.0,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
     ) -> tuple[HttpExchangeDiagnostic, bytes]:
         """Perform a request, returning diagnostics and the full response body.
 
@@ -323,6 +405,11 @@ class McpHttpClient:
             raise
         except Exception as exc:
             diag.error = str(exc)
+            diag.findings = build_stack_trace_findings(
+                diag.leak_indicators,
+                status_code=diag.status_code,
+                url=url,
+            )
             return diag, b""
         diag.resolved_ip = resolved_ips[0] if resolved_ips else None
 
@@ -338,27 +425,55 @@ class McpHttpClient:
         full_headers = dict(self.default_headers)
         if headers:
             full_headers.update(headers)
+        full_headers = _finalize_headers(
+            full_headers, strip_headers, override_host
+        )
 
         start = time.monotonic()
         try:
             if _is_urlopen_patched():
                 status_code, resp_headers, raw_body = self._urlopen_exchange(
-                    url, method, full_headers, body_bytes, timeout
+                    url,
+                    method,
+                    full_headers,
+                    body_bytes,
+                    timeout,
+                    strip_headers=strip_headers,
+                    override_host=override_host,
                 )
             else:
                 status_code, resp_headers, raw_body = self._pinned_exchange(
-                    url, resolved_ips, method, full_headers, body_bytes, timeout
+                    url,
+                    resolved_ips,
+                    method,
+                    full_headers,
+                    body_bytes,
+                    timeout,
+                    strip_headers=strip_headers,
+                    override_host=override_host,
                 )
         except Exception as exc:
             diag.elapsed_ms = (time.monotonic() - start) * 1000.0
             diag.error = str(exc)
+            diag.findings = build_stack_trace_findings(
+                diag.leak_indicators,
+                status_code=diag.status_code,
+                url=url,
+            )
             return diag, b""
 
         diag.status_code = status_code
         diag.headers = resp_headers
         diag.body_preview = raw_body[:8192].decode("utf-8", errors="replace")
         diag.elapsed_ms = (time.monotonic() - start) * 1000.0
-        diag.leak_indicators = detect_leak_indicators(resp_headers, diag.body_preview)
+        diag.leak_indicators = detect_leak_indicators(
+            resp_headers, diag.body_preview
+        )
+        diag.findings = build_stack_trace_findings(
+            diag.leak_indicators,
+            status_code=diag.status_code,
+            url=url,
+        )
         return diag, raw_body
 
     def _urlopen_exchange(
@@ -368,8 +483,12 @@ class McpHttpClient:
         headers: dict[str, str],
         body_bytes: bytes | None,
         timeout: float,
+        *,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
         """HTTP exchange via ``urllib.request.urlopen`` (test-injection path)."""
+        headers = _finalize_headers(headers, strip_headers, override_host)
         req = urllib.request.Request(
             url, data=body_bytes, headers=headers, method=method
         )
@@ -425,12 +544,18 @@ class McpHttpClient:
         headers: dict[str, str],
         body_bytes: bytes | None,
         timeout: float,
+        *,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
         """HTTP exchange over a DNS-pinned ``http.client`` connection."""
         parsed = urllib.parse.urlparse(url)
         conn = self._connect_pinned(parsed, ips, timeout)
-        request_headers = dict(headers)
-        request_headers.setdefault("Host", _host_header(parsed))
+        request_headers = _finalize_headers(
+            headers, strip_headers, override_host
+        )
+        if not any(k.lower() == "host" for k in request_headers):
+            request_headers["Host"] = _host_header(parsed)
         try:
             conn.request(
                 method,
@@ -449,6 +574,22 @@ class McpHttpClient:
                 pass
 
     # ---------------------------------------------------------------- discover
+    @staticmethod
+    def _aggregate_findings(
+        diagnostics: list[HttpExchangeDiagnostic],
+    ) -> list[dict[str, Any]]:
+        """Collect unique findings from all diagnostics in order."""
+        seen: set[str] = set()
+        out: list[dict[str, Any]] = []
+        for diag in diagnostics:
+            for finding in diag.findings:
+                key = json.dumps(finding, sort_keys=True, default=str)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append(finding)
+        return out
+
     def discover(
         self,
         url: str,
@@ -467,6 +608,7 @@ class McpHttpClient:
         capabilities, unless ``probe_unadvertised`` is True. Raises
         :class:`SsrfBlockedError` for disallowed targets.
         """
+        self._last_url = url
         try:
             self._resolve_and_check(url)
         except SsrfBlockedError:
@@ -477,7 +619,7 @@ class McpHttpClient:
         sse_resp = self._probe_sse(url, headers, timeout)
         if sse_resp is not None:
             try:
-                return self._discover_legacy_sse(
+                result = self._discover_legacy_sse(
                     url, sse_resp, headers, timeout, probe_unadvertised
                 )
             finally:
@@ -485,8 +627,13 @@ class McpHttpClient:
                     sse_resp.close()
                 except Exception:
                     pass
-
-        return self._discover_streamable(url, headers, timeout, probe_unadvertised)
+        else:
+            result = self._discover_streamable(
+                url, headers, timeout, probe_unadvertised
+            )
+        result.findings = self._aggregate_findings(result.diagnostics)
+        self._session_id = result.session_id
+        return result
 
     def _probe_sse(
         self,
@@ -1007,6 +1154,8 @@ class AsyncMcpHttpClient:
         headers: dict[str, str] | None = None,
         body: bytes | str | dict[str, Any] | None = None,
         timeout: float = 10.0,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
     ) -> HttpExchangeDiagnostic:
         """Async variant of :meth:`McpHttpClient.raw_request`."""
         return await asyncio.to_thread(
@@ -1015,5 +1164,34 @@ class AsyncMcpHttpClient:
             method,
             headers=headers,
             body=body,
+            timeout=timeout,
+            strip_headers=strip_headers,
+            override_host=override_host,
+        )
+
+    async def call_rpc(
+        self,
+        url: str | None = None,
+        method: str = "",
+        params: dict[str, Any] | None = None,
+        *,
+        request_id: int | str | None = None,
+        headers: dict[str, str] | None = None,
+        session_id: str | None = None,
+        strip_headers: Iterable[str] | None = None,
+        override_host: str | None = None,
+        timeout: float = 10.0,
+    ) -> dict[str, Any]:
+        """Async variant of :meth:`McpHttpClient.call_rpc`."""
+        return await asyncio.to_thread(
+            self._sync.call_rpc,
+            url,
+            method,
+            params,
+            request_id=request_id,
+            headers=headers,
+            session_id=session_id,
+            strip_headers=strip_headers,
+            override_host=override_host,
             timeout=timeout,
         )

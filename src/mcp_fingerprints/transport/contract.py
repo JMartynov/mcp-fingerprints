@@ -25,6 +25,7 @@ class HttpExchangeDiagnostic:
     leak_indicators: list[str] = field(default_factory=list)
     error: str | None = None
     resolved_ip: str | None = None
+    findings: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -40,6 +41,7 @@ class DiscoveryResult:
     transport: str = "http"
     session_id: str | None = None
     diagnostics: list[HttpExchangeDiagnostic] = field(default_factory=list)
+    findings: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
 
 
