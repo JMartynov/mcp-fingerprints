@@ -6,6 +6,20 @@ import json
 import re
 from typing import Any
 
+SEVERITY_BANNER_ONLY = "LOW"
+SEVERITY_STACK_TRACE = "MEDIUM"
+SEVERITY_UNADVERTISED_METHOD = "MEDIUM"
+SEVERITY_UNADVERTISED_HANG = "LOW"
+
+CANONICAL_TRANSPORT_SEVERITIES: dict[str, str] = {
+    "banner-only": SEVERITY_BANNER_ONLY,
+    "stack-trace": SEVERITY_STACK_TRACE,
+    "MCP-HTTP-STACK-TRACE-LEAK": SEVERITY_STACK_TRACE,
+    "error-banner-disclosure": SEVERITY_BANNER_ONLY,
+    "unadvertised-method": SEVERITY_UNADVERTISED_METHOD,
+    "MCP-HTTP-UNADVERTISED-HANG": SEVERITY_UNADVERTISED_HANG,
+}
+
 
 def parse_sse_events(text: str) -> list[dict[str, Any]]:
     """Parse a buffered SSE body into ``{event, data, id}`` event dicts."""
@@ -146,7 +160,7 @@ def build_stack_trace_findings(
     finding: dict[str, Any] = {
         "rule_id": "MCP-HTTP-STACK-TRACE-LEAK",
         "cwe": "CWE-209",
-        "severity": "MEDIUM",
+        "severity": SEVERITY_STACK_TRACE,
         "indicators": list(stack_indicators),
         "evidence": list(stack_indicators),
     }

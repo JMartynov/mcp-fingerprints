@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+DEFAULT_MAX_ERROR_BODY_BYTES = 8192
+DEFAULT_BODY_PREVIEW_CHARS = 1024
+
 
 class TransportError(Exception):
     """Unrecoverable transport-level error."""
@@ -26,6 +29,7 @@ class HttpExchangeDiagnostic:
     error: str | None = None
     resolved_ip: str | None = None
     findings: list[dict[str, Any]] = field(default_factory=list)
+    body_truncated: bool = False
 
 
 @dataclass

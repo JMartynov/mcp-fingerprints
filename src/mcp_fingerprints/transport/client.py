@@ -25,6 +25,8 @@ from mcp_fingerprints.protocol_validator import (
     build_initialize_request,
 )
 from mcp_fingerprints.transport.contract import (
+    DEFAULT_BODY_PREVIEW_CHARS,
+    DEFAULT_MAX_ERROR_BODY_BYTES,
     DiscoveryResult,
     HttpExchangeDiagnostic,
     SsrfBlockedError,
@@ -464,10 +466,16 @@ class McpHttpClient:
 
         diag.status_code = status_code
         diag.headers = resp_headers
-        diag.body_preview = raw_body[:8192].decode("utf-8", errors="replace")
+        bounded_body = raw_body[:DEFAULT_MAX_ERROR_BODY_BYTES]
+        full_error_text = bounded_body.decode("utf-8", errors="replace")
+        diag.body_preview = full_error_text[:DEFAULT_BODY_PREVIEW_CHARS]
+        diag.body_truncated = (
+            len(full_error_text) > DEFAULT_BODY_PREVIEW_CHARS
+            or len(raw_body) > DEFAULT_BODY_PREVIEW_CHARS
+        )
         diag.elapsed_ms = (time.monotonic() - start) * 1000.0
         diag.leak_indicators = detect_leak_indicators(
-            resp_headers, diag.body_preview
+            resp_headers, full_error_text
         )
         diag.findings = build_stack_trace_findings(
             diag.leak_indicators,
